@@ -42,6 +42,7 @@ import com.mtga.app.ui.component.BoldIconButton
 import com.mtga.app.ui.component.QuietButton
 import com.mtga.app.ui.component.BarTitle
 import com.mtga.app.ui.component.FloatingTopBar
+import com.mtga.app.ui.component.pageCanScroll
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.mtga.app.ui.component.plus
@@ -76,7 +77,9 @@ fun SavedMediaScreen(
     val context = LocalContext.current
 
     // The bar folds away going down and returns going up, the grid full screen.
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // The grid's state is made here: it stays at "cannot scroll" while no grid is drawn (pageCanScroll).
+    val gridState = rememberLazyGridState()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { pageCanScroll(gridState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -110,7 +113,6 @@ fun SavedMediaScreen(
                 return@Box
             }
 
-            val gridState = rememberLazyGridState()
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Adaptive(CELL_MIN),

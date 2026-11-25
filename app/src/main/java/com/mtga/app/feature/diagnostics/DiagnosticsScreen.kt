@@ -1,6 +1,7 @@
 package com.mtga.app.feature.diagnostics
 
 import com.mtga.app.ui.component.FloatingTopBar
+import com.mtga.app.ui.component.pageCanScroll
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -79,7 +80,9 @@ fun DiagnosticsScreen(
     var showAddDialog by remember { mutableStateOf(false) }
 
     // The bar folds away going down and returns going up, the list full screen.
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // A page that fits does not fold it (pageCanScroll, read at each drag).
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { pageCanScroll(listState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -107,7 +110,6 @@ fun DiagnosticsScreen(
             )
         }
     ) { padding ->
-        val listState = rememberLazyListState()
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),

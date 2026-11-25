@@ -38,6 +38,8 @@ import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import com.mtga.app.ui.component.pageCanScroll
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -154,7 +156,6 @@ fun SettingsScreen(
     val offlineCount by viewModel.offlineCount.collectAsState()
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val topBarScroll = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current)
 
     // Changed in system settings, so read again each time the screen returns.
@@ -175,6 +176,12 @@ fun SettingsScreen(
     // list on a phone, the chosen section's page on a wide window (it starts at the top again for each section).
     val compactScroll = rememberScrollState()
     val detailScroll = rememberSaveable(sectionId, saver = ScrollState.Saver) { ScrollState(0) }
+    // Whether the window is wide, written by the BoxWithConstraints below, so a drag reads the scroll state
+    // FloatingFrame really scrolls (pageCanScroll): a page that fits does not fold the top row.
+    var wideWindow by remember { mutableStateOf(false) }
+    val topBarScroll = TopAppBarDefaults.enterAlwaysScrollBehavior(
+        canScroll = { pageCanScroll(if (wideWindow) detailScroll else compactScroll) }
+    )
 
     LaunchedEffect(Unit) { viewModel.measureStorage() }
 
@@ -499,6 +506,7 @@ fun SettingsScreen(
     // still needs its room when the readable column no longer clears it (see MtgaApp's clearsPill).
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = WidthClass.of(maxWidth) != WidthClass.COMPACT
+        SideEffect { wideWindow = wide }
         val inset = LocalReadableInset.current
         val dockRoom = if (wide && inset >= SideDockClearance) SideDockClearance else 0.dp
         val dockPadding = LocalDockPadding.current

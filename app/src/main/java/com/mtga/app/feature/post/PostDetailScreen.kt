@@ -3,6 +3,8 @@ package com.mtga.app.feature.post
 import com.mtga.app.ui.component.ZoneSurface
 import androidx.compose.ui.graphics.Color
 import com.mtga.app.ui.component.RejectOnFailure
+import com.mtga.app.ui.component.pageCanScroll
+import androidx.compose.foundation.lazy.LazyListState
 import com.mtga.app.ui.component.LoadingMark
 import com.mtga.app.ui.component.plus
 import com.mtga.app.ui.component.BoldButton
@@ -113,7 +115,9 @@ fun PostDetailScreen(
     val post = state.post
 
     // The bar folds away going down and returns going up, the list full screen.
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
+    // A page that fits does not fold it (pageCanScroll, read at each drag).
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { pageCanScroll(listState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -141,6 +145,7 @@ fun PostDetailScreen(
         Box(Modifier.fillMaxSize()) {
             when {
                 post != null -> ConversationView(
+                    listState = listState,
                     contentPadding = padding,
                     post = post,
                     thread = state.thread,
@@ -189,6 +194,7 @@ fun PostDetailScreen(
  */
 @Composable
 private fun ConversationView(
+    listState: LazyListState,
     contentPadding: PaddingValues,
     post: Post,
     thread: ThreadState,
@@ -230,7 +236,6 @@ private fun ConversationView(
         )
     }
 
-    val listState = rememberLazyListState()
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
