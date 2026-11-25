@@ -11,6 +11,7 @@ import coil3.network.NetworkFetcher
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.Options
 import coil3.size.pxOrElse
+import com.mtga.app.core.link.PublicOnlyDns
 import com.mtga.app.core.network.ResponseLimit
 import com.mtga.app.core.network.SizeLimits
 import com.mtga.app.core.network.readAsBytes
@@ -56,10 +57,20 @@ class SafeCoilDecoder(
          * Coil's network fetcher on an OkHttp client of its own, as Coil's
          * documentation sets one up (https://coil-kt.github.io/coil/network/),
          * with [ResponseLimit] so a picture over [SizeLimits.PICTURE] fails
-         * on the network side, before any byte reaches the decoder. Add it
-         * to the image loader's components before [Factory].
+         * on the network side, before any byte reaches the decoder. A post's
+         * picture address never reaches this phone or the home network: the
+         * client resolves through [PublicOnlyDns] and connects to the answer it
+         * checked (Coil's OkHttpNetworkFetcherFactory takes the call factory:
+         * https://raw.githubusercontent.com/coil-kt/coil/main/coil-network-okhttp/src/commonMain/kotlin/coil3/network/okhttp/OkHttpNetworkFetcher.kt#OkHttpNetworkFetcherFactory).
+         * Add it to the image loader's components before [Factory].
          */
         fun network(): NetworkFetcher.Factory =
-            OkHttpNetworkFetcherFactory(callFactory = { OkHttpClient.Builder().addInterceptor(ResponseLimit(SizeLimits.PICTURE)).build() })
+            OkHttpNetworkFetcherFactory(callFactory = {
+                OkHttpClient.Builder()
+                    .dns(PublicOnlyDns())
+                    .addNetworkInterceptor(PublicOnlyDns.connectionGuard())
+                    .addInterceptor(ResponseLimit(SizeLimits.PICTURE))
+                    .build()
+            })
     }
 }

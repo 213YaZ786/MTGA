@@ -24,8 +24,9 @@ class RedirectResolverTest {
     // Expand's hosts: URLCheck's StatusModule hop (https://github.com/TrianguloY/URLCheck), with the guard of SMS's LinkPreview.public.
     @Test
     fun `expand never reaches this phone, the home network or a link-local address`() {
-        listOf("localhost", "127.0.0.1", "0.0.0.0", "10.0.0.1", "192.168.1.1", "172.16.0.1", "169.254.169.254", "[::1]", "[fc00::1]", "[fe80::1]", "224.0.0.1")
-            .forEach { assertFalse(it, RedirectResolver.isPublicHost(it)) }
+        // Hosts written as addresses; names are judged by PublicOnlyDns at connection (PublicOnlyDnsTest).
+        listOf("127.0.0.1", "0.0.0.0", "10.0.0.1", "192.168.1.1", "172.16.0.1", "169.254.169.254", "[::1]", "[fc00::1]", "[fe80::1]", "224.0.0.1", "100.64.0.1", "[::ffff:10.0.0.1]")
+            .forEach { assertFalse(it, PublicOnlyDns.isPublicHost(it)) }
     }
 
     @Test

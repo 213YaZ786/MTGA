@@ -38,8 +38,15 @@ class RedirectResolver {
             connectTimeoutMillis = TIMEOUT_MS
             requestTimeoutMillis = TIMEOUT_MS
         }
-        // The notice is a few kB: anything near the cap is not one.
-        engine { addInterceptor(ResponseLimit(SizeLimits.NOTICE)) }
+        // The notice is a few kB: anything near the cap is not one. The names are resolved by
+        // PublicOnlyDns and the connection checked, through Ktor's OkHttpConfig.config and
+        // addNetworkInterceptor:
+        // https://raw.githubusercontent.com/ktorio/ktor/main/ktor-client/ktor-client-okhttp/jvm/src/io/ktor/client/engine/okhttp/OkHttpConfig.kt#config
+        engine {
+            config { dns(PublicOnlyDns()) }
+            addNetworkInterceptor(PublicOnlyDns.connectionGuard())
+            addInterceptor(ResponseLimit(SizeLimits.NOTICE))
+        }
     }
 
     /** The cleaned address [url] leads to, or null when Google did not say. */
@@ -65,15 +72,17 @@ class RedirectResolver {
      * CC BY 4.0): a GET that follows nothing, the Location header read and resolved against the address
      * it came from (relative ones too), at most [MAX_HOPS]. Only the headers are read, never the page.
      * Each hop must be a web address a person could open (SafeLinks) on a host of the internet (never
-     * this phone, the home network or a link-local address, as SMS's LinkPreview.public checks before
-     * it fetches). Null when a hop is refused, fails or the chain is too long.
+     * this phone, the home network or a link-local address): a host written as an address is checked
+     * here before the hop (PublicOnlyDns.isPublicHost), a name is judged by the client's PublicOnlyDns
+     * when it connects, and the connection uses the very answer it checked (SMS's PublicOnlyDns, from
+     * Stash). Null when a hop is refused, fails or the chain is too long.
      */
     suspend fun expand(url: String): String? = withContext(Dispatchers.IO) {
         try {
             withTimeoutOrNull(EXPAND_TIMEOUT_MS) {
                 var at = url
                 repeat(MAX_HOPS) {
-                    if (!SafeLinks.isOpenable(at) || !isPublicHost(java.net.URL(at).host)) return@withTimeoutOrNull null
+                    if (!SafeLinks.isOpenable(at) || !PublicOnlyDns.isPublicHost(java.net.URL(at).host)) return@withTimeoutOrNull null
                     val location = try {
                         client.prepareGet(at) { header(HttpHeaders.UserAgent, USER_AGENT) }.execute { response ->
                             if (response.status.value in 300..399) response.headers[HttpHeaders.Location] ?: "" else null
@@ -96,14 +105,6 @@ class RedirectResolver {
     }
 
     companion object {
-        /** A host on the internet: never this phone, the home network or a link-local address, which a link could aim at. */
-        fun isPublicHost(host: String): Boolean = runCatching {
-            java.net.InetAddress.getAllByName(host).none {
-                it.isLoopbackAddress || it.isSiteLocalAddress || it.isLinkLocalAddress || it.isAnyLocalAddress ||
-                    it.isMulticastAddress || (it is java.net.Inet6Address && (it.address[0].toInt() and 0xfe) == 0xfc)
-            }
-        }.getOrDefault(false)
-
         private const val MAX_HOPS = 8
         private const val EXPAND_TIMEOUT_MS = 20_000L
 
