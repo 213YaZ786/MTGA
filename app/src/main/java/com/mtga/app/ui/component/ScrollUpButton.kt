@@ -10,12 +10,20 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +48,9 @@ fun ScrollUpButton(
     visible: Boolean,
     icon: ImageVector,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    text: String? = null,
+    label: String = "Back to the top"
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -48,7 +58,7 @@ fun ScrollUpButton(
         exit = fadeOut() + scaleOut(targetScale = 0.8f),
         modifier = modifier
     ) {
-        FloatingRoundButton(icon = icon, label = "Back to the top", onClick = onClick)
+        FloatingRoundButton(icon = icon, label = label, onClick = onClick, text = text)
     }
 }
 
@@ -62,7 +72,8 @@ fun FloatingRoundButton(
     icon: ImageVector,
     label: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    text: String? = null
 ) {
     val view = LocalView.current
     // In glass, it bends what scrolls under it, the icon in the accent, and
@@ -82,8 +93,30 @@ fun FloatingRoundButton(
         shadowElevation = if (glass) 0.dp else 3.dp,
         modifier = if (glass) modifier.glassFloating(backdrop!!, CircleShape, look!!) else modifier
     ) {
-        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp))
+        if (text == null) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp))
+            }
+        } else {
+            // ExtendedFloatingActionButton's Row: the icon, ExtendedFabEndIconPadding, the text.
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButton.kt#ExtendedFloatingActionButton
+            Row(
+                modifier = Modifier
+                    .sizeIn(minHeight = 48.dp)
+                    .padding(start = ExtendedFabStartIconPadding, end = ExtendedFabTextPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Start
+            ) {
+                Icon(icon, contentDescription = label, modifier = Modifier.size(24.dp))
+                Row(Modifier.clearAndSetSemantics {}) {
+                    Spacer(Modifier.width(ExtendedFabEndIconPadding))
+                    Text(text, style = MaterialTheme.typography.labelLarge)
+                }
+            }
         }
     }
 }
+
+private val ExtendedFabStartIconPadding = 16.dp
+private val ExtendedFabEndIconPadding = 12.dp
+private val ExtendedFabTextPadding = 20.dp

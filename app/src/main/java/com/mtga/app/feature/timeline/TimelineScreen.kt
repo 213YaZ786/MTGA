@@ -1,6 +1,12 @@
 package com.mtga.app.feature.timeline
 
 import com.mtga.app.data.marks.PostMarks
+import com.mtga.app.R
+import com.mtga.app.data.read.FeedPlaces
+import com.mtga.app.ui.component.MarkSeenPassed
+import com.mtga.app.ui.component.rememberKeptPlace
+import com.mtga.app.ui.component.unreadAbove
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -139,7 +145,18 @@ fun TimelineScreen(
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
-    val listState = rememberLazyListState()
+    // Home opens where it was left: one place per feed (All or a folder), Liked and Archived are views, not kept.
+    val feedPlaces: FeedPlaces = koinInject()
+    val postIds = remember(state.posts) { state.posts.map { it.id } }
+    val postTimes = remember(state.posts) { state.posts.map { it.publishedAtMillis } }
+    val listState = rememberKeptPlace(
+        feed = state.folder.orEmpty(),
+        ids = postIds,
+        times = postTimes,
+        header = HOME_HEADER_ITEMS,
+        places = feedPlaces,
+        enabled = settings.keepPlace && special == null
+    )
 
     val scope = rememberCoroutineScope()
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }
@@ -397,17 +414,13 @@ fun TimelineScreen(
                 // The Home zone is the one row drawn above the posts, so an
                 // index in the list turns back into an index in the posts by
                 // subtracting it.
-                val headerCount = 1
-
-                LaunchedEffect(listState, state.posts, headerCount) {
-                    snapshotFlow { listState.firstVisibleItemIndex }
-                        .collect { first ->
-                            val past = first - headerCount
-                            if (past > 0) {
-                                marks.markRead(state.posts.take(past).map { it.id })
-                            }
-                        }
-                }
+                // Only a post that was in the viewport is marked read once passed, so posts above a kept place stay new.
+                MarkSeenPassed(
+                    state = listState,
+                    ids = postIds,
+                    header = HOME_HEADER_ITEMS,
+                    mark = { ids -> scope.launch { marks.markRead(ids) } }
+                )
                 LazyColumn(
                     state = listState,
                     // Horizontal padding rather than a narrower list, so a
@@ -462,11 +475,19 @@ fun TimelineScreen(
 
                 // The way back to the top shows only once it is a real chore.
                 // The feed is chosen from the banner now, so nothing stacks with it.
+                val newAbove = unreadAbove(
+                    state = listState,
+                    ids = postIds,
+                    header = HOME_HEADER_ITEMS,
+                    isUnread = { marksReady && it !in readIds }
+                )
                 val showBackToTop by remember {
                     derivedStateOf { listState.firstVisibleItemIndex >= BACK_TO_TOP_AFTER }
                 }
                 ScrollUpButton(
-                    visible = showBackToTop,
+                    visible = showBackToTop || newAbove > 0,
+                    text = if (newAbove > 0) pluralStringResource(R.plurals.new_above, newAbove, newAbove) else null,
+                    label = if (newAbove > 0) pluralStringResource(R.plurals.new_above_label, newAbove, newAbove) else "Back to the top",
                     icon = MtgaIcons.ArrowUp,
                     onClick = { scope.launch { listState.animateScrollToItem(0) } },
                     modifier = Modifier
@@ -527,6 +548,9 @@ private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit) {
 }
 
 private const val LOAD_MORE_THRESHOLD = 5
+
+/** The Home zone is the one row drawn above the posts, so a list index minus this is a post index. */
+private const val HOME_HEADER_ITEMS = 1
 
 /** Posts scrolled past before the way back becomes worth a button. */
 private const val BACK_TO_TOP_AFTER = 5

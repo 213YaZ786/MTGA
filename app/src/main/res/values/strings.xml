@@ -5,6 +5,14 @@
     <string name="nav_search">Search</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_diagnostics">Diagnostics</string>
+    <plurals name="new_above">
+        <item quantity="one">%d new</item>
+        <item quantity="other">%d new</item>
+    </plurals>
+    <plurals name="new_above_label">
+        <item quantity="one">%d new post above, back to the top</item>
+        <item quantity="other">%d new posts above, back to the top</item>
+    </plurals>
     <plurals name="profile_followers">
         <item quantity="one">follower</item>
         <item quantity="other">followers</item>

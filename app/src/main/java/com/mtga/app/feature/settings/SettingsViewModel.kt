@@ -171,6 +171,10 @@ class SettingsViewModel(
 
     fun setShareAsNitter(enabled: Boolean) = store.update { it.copy(shareAsNitter = enabled) }
 
+    // A plain switch stored as Feeder's setSyncFrequency stores its choice:
+    // https://github.com/spacecowboy/Feeder/blob/master/app/src/main/java/com/nononsenseapps/feeder/archmodel/SettingsStore.kt#setSyncFrequency
+    fun setKeepPlace(enabled: Boolean) = store.update { it.copy(keepPlace = enabled) }
+
     fun setBackgroundSync(enabled: Boolean) {
         store.update { it.copy(backgroundSync = enabled) }
         applySchedule()

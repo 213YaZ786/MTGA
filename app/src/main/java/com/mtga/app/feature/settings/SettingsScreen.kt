@@ -325,6 +325,11 @@ fun SettingsScreen(
                 summary = "Share and Copy link use your first enabled server instead of x.com, " +
                     "so the link opens without X. \"Open on X\" still opens X.",
                 checked = settings.shareAsNitter, onChange = viewModel::setShareAsNitter
+            ),
+            SettingsSwitchTile(
+                id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = MtgaIcons.Home,
+                summary = "Home opens where you left it.",
+                checked = settings.keepPlace, onChange = viewModel::setKeepPlace
             )
         ),
         BACKGROUND to listOf(

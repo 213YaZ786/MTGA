@@ -102,6 +102,8 @@ data class Settings(
      * opens X.
      */
     val shareAsNitter: Boolean = false,
+    /** Home opens where it was left (reader kit KeptPlace); off, it opens at the top. A file without the field reads on. */
+    val keepPlace: Boolean = true,
     /**
      * The first launch guide was closed. It is only offered when nothing is
      * followed yet, so an update never shows it to someone already set up.
