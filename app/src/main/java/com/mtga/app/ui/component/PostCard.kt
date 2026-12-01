@@ -241,13 +241,28 @@ private fun NameRow(post: Post, unread: Boolean, modifier: Modifier = Modifier) 
         // Without a name the first line already shows the handle, so only the time stays.
         // An edited post says so after the time, where Nitter writes "Last edited" (renderTweet).
         val time = getShortTime(post.publishedAtMillis).let { if (post.edited) "$it, edited" else it }
-        Text(
-            if (post.authorName.isBlank()) time else "@${post.authorHandle}, $time",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        // A long handle never cuts the time, as Bluesky's PostMeta lays it: the handle takes what is left and is cut on
+        // one line, the time keeps its width and never wraps.
+        // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/view/com/util/PostMeta.tsx#PostMeta
+        // not ported: PostMeta's display name, verification badge, moderation and label handling, its avatar and its
+        // profile-hover and tap handlers, its accessibility hint.
+        val metaStyle = MaterialTheme.typography.bodyMedium
+        val metaColor = MaterialTheme.colorScheme.onSurfaceVariant
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (post.authorName.isBlank()) {
+                Text(time, style = metaStyle, color = metaColor, maxLines = 1, softWrap = false)
+            } else {
+                Text(
+                    "@${post.authorHandle},",
+                    style = metaStyle,
+                    color = metaColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Text(" $time", style = metaStyle, color = metaColor, maxLines = 1, softWrap = false)
+            }
+        }
     }
 }
 
