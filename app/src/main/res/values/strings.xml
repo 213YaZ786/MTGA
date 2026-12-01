@@ -5,4 +5,60 @@
     <string name="nav_search">Search</string>
     <string name="nav_settings">Settings</string>
     <string name="nav_diagnostics">Diagnostics</string>
+    <plurals name="profile_followers">
+        <item quantity="one">follower</item>
+        <item quantity="other">followers</item>
+    </plurals>
+    <plurals name="profile_following">
+        <item quantity="one">following</item>
+        <item quantity="other">following</item>
+    </plurals>
+    <plurals name="profile_posts">
+        <item quantity="one">post</item>
+        <item quantity="other">posts</item>
+    </plurals>
+    <plurals name="files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
+    <plurals name="post_replies">
+        <item quantity="one">%s reply</item>
+        <item quantity="other">%s replies</item>
+    </plurals>
+    <plurals name="post_reposts">
+        <item quantity="one">%s repost</item>
+        <item quantity="other">%s reposts</item>
+    </plurals>
+    <plurals name="post_likes">
+        <item quantity="one">%s like</item>
+        <item quantity="other">%s likes</item>
+    </plurals>
+    <plurals name="post_views">
+        <item quantity="one">%s view</item>
+        <item quantity="other">%s views</item>
+    </plurals>
+    <plurals name="posts_count">
+        <item quantity="one">%d post</item>
+        <item quantity="other">%d posts</item>
+    </plurals>
+    <plurals name="search_saved">
+        <item quantity="one">Search through %d post saved on this phone, offline.</item>
+        <item quantity="other">Search through %d posts saved on this phone, offline.</item>
+    </plurals>
+    <plurals name="search_accounts_or_handle">
+        <item quantity="one">Search %d account or open a handle</item>
+        <item quantity="other">Search %d accounts or open a handle</item>
+    </plurals>
+    <plurals name="search_accounts">
+        <item quantity="one">Search %d account</item>
+        <item quantity="other">Search %d accounts</item>
+    </plurals>
+    <plurals name="wiki_servers_now">
+        <item quantity="one">From the Nitter wiki, updated just now, %d server</item>
+        <item quantity="other">From the Nitter wiki, updated just now, %d servers</item>
+    </plurals>
+    <plurals name="wiki_servers_ago">
+        <item quantity="one">From the Nitter wiki, updated %2$s ago, %1$d server</item>
+        <item quantity="other">From the Nitter wiki, updated %2$s ago, %1$d servers</item>
+    </plurals>
 </resources>

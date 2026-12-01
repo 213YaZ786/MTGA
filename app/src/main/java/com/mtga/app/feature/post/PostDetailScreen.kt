@@ -1,6 +1,8 @@
 package com.mtga.app.feature.post
 
 import com.mtga.app.ui.component.ZoneSurface
+import com.mtga.app.R
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.graphics.Color
 import com.mtga.app.ui.component.RejectOnFailure
 import com.mtga.app.ui.component.pageCanScroll
@@ -40,7 +42,6 @@ import androidx.compose.material3.ShapeDefaults
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -474,9 +475,7 @@ private fun PostBody(
         }
 
         post.stats?.takeIf { showCounts }?.let { stats ->
-            HorizontalDivider()
             StatsLine(stats)
-            HorizontalDivider()
         }
 
         val url = xUrl(post)
@@ -496,23 +495,36 @@ private fun PostBody(
     }
 }
 
-/** Every count the source gave, spelled out. Counts it did not give are not guessed. */
+/**
+ * Every count the source gave, spelled out. Counts it did not give are not guessed.
+ * https://github.com/bluesky-social/social-app/blob/main/src/screens/PostThread/components/ThreadItemAnchor.tsx#ThreadItemAnchor
+ * one item per count in a wrapping row, each with its word kept on one line; its line above (a.border_t) is not taken.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun StatsLine(stats: PostStats) {
+internal fun StatsLine(stats: PostStats) {
     val parts = listOfNotNull(
-        stats.replies?.let { "${compactCount(it)} replies" },
-        stats.reposts?.let { "${compactCount(it)} reposts" },
-        stats.likes?.let { "${compactCount(it)} likes" },
-        stats.views?.let { "${compactCount(it)} views" }
+        // plural() of ThreadItemAnchor.tsx: the word from the raw count, the number still compactCount's.
+        stats.replies?.let { pluralStringResource(R.plurals.post_replies, it, compactCount(it)) },
+        stats.reposts?.let { pluralStringResource(R.plurals.post_reposts, it, compactCount(it)) },
+        stats.likes?.let { pluralStringResource(R.plurals.post_likes, it, compactCount(it)) },
+        stats.views?.let { pluralStringResource(R.plurals.post_views, it, compactCount(it)) }
     )
     if (parts.isEmpty()) return
-    Text(
-        parts.joinToString("   "),
-        style = MaterialTheme.typography.bodyMedium,
-        fontWeight = FontWeight.Medium,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth()
-    )
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        parts.forEach {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                softWrap = false
+            )
+        }
+    }
 }
 
 /** The post on x.com, which anyone can open. Falls back to the source permalink. */

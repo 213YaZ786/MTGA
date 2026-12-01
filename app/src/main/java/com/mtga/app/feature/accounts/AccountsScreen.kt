@@ -3,6 +3,8 @@ package com.mtga.app.feature.accounts
 import com.mtga.app.ui.component.GlassSearchField
 import com.mtga.app.ui.component.ZoneSurface
 import com.mtga.app.core.link.LinkCleaner
+import com.mtga.app.R
+import androidx.compose.ui.res.pluralStringResource
 import com.mtga.app.ui.component.CleanLinkEffect
 import com.mtga.app.ui.component.rememberHaptics
 import androidx.compose.foundation.layout.asPaddingValues
@@ -247,7 +249,10 @@ fun AccountsScreen(
                                 searchIcon = MtgaIcons.Search,
                                 value = query,
                                 onValueChange = { query = it },
-                                hints = listOf("Search ${rows.size} accounts or open a handle", "Search ${rows.size} accounts"),
+                                hints = listOf(
+                                    pluralStringResource(R.plurals.search_accounts_or_handle, rows.size, rows.size),
+                                    pluralStringResource(R.plurals.search_accounts, rows.size, rows.size)
+                                ),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = searchActions
                             )

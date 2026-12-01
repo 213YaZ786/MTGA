@@ -33,6 +33,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import com.mtga.app.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -128,7 +130,7 @@ fun SavedMediaScreen(
                 item(key = "total", span = { GridItemSpan(maxLineSpan) }, contentType = "total") {
                     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
                         Text(
-                            "${state.fileCount} files",
+                            pluralStringResource(R.plurals.files, state.fileCount, state.fileCount),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary,
                             textAlign = TextAlign.Center,
@@ -183,7 +185,7 @@ private fun AccountHeader(header: SavedHeader, onDelete: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text("@${header.handle}", style = MaterialTheme.typography.titleSmall)
             Text(
-                "${header.files} files" +
+                pluralStringResource(R.plurals.files, header.files, header.files) +
                     if (header.appFiles > 0) ", " + Formatter.formatShortFileSize(context, header.appBytes) + " in the app" else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -210,7 +212,7 @@ private fun PostBar(bar: SavedPostBar, onOpen: () -> Unit, onDelete: () -> Unit)
     ) {
         QuietButton(onClick = onOpen) {
             Text(
-                "${bar.files} file${if (bar.files == 1) "" else "s"}" +
+                pluralStringResource(R.plurals.files, bar.files, bar.files) +
                     if (bar.appBytes > 0) ", " + Formatter.formatShortFileSize(context, bar.appBytes) else ""
             )
         }

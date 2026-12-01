@@ -36,6 +36,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mtga.app.core.media.MediaDownloader
+import com.mtga.app.R
+import androidx.compose.ui.res.pluralStringResource
 import com.mtga.app.core.model.Post
 import com.mtga.app.data.settings.SettingsStore
 import com.mtga.app.feature.media.MediaViewer
@@ -122,7 +124,7 @@ fun SearchScreen(
         val hint = when {
             !state.loaded -> null
             state.savedCount == 0 -> "Nothing saved yet. Posts you read are kept here and can be searched offline."
-            typed.isBlank() -> "Search through ${state.savedCount} posts saved on this phone, offline. " +
+            typed.isBlank() -> pluralStringResource(R.plurals.search_saved, state.savedCount, state.savedCount) + " " +
                 "Words can be in any order."
             state.results.isEmpty() -> "No saved post matches."
             else -> null
@@ -150,7 +152,7 @@ fun SearchScreen(
             } else if (state.results.isNotEmpty()) {
                 item(key = "count") {
                     Text(
-                        if (state.results.size == 1) "1 post" else "${state.results.size} posts",
+                        pluralStringResource(R.plurals.posts_count, state.results.size, state.results.size),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

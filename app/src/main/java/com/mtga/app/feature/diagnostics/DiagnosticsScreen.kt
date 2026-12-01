@@ -1,6 +1,8 @@
 package com.mtga.app.feature.diagnostics
 
 import com.mtga.app.ui.component.FloatingTopBar
+import com.mtga.app.R
+import androidx.compose.ui.res.pluralStringResource
 import com.mtga.app.ui.component.pageCanScroll
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -483,8 +485,8 @@ private fun ListCard(status: InstancePool.ListStatus, count: Int, onUpdate: () -
                     status.updating -> "Updating from the Nitter wiki"
                     age == null -> "Not fetched yet. It comes from the Nitter wiki."
                     age.isEmpty() || age == "now" ->
-                        "From the Nitter wiki, updated just now, $count servers"
-                    else -> "From the Nitter wiki, updated $age ago, $count servers"
+                        pluralStringResource(R.plurals.wiki_servers_now, count, count)
+                    else -> pluralStringResource(R.plurals.wiki_servers_ago, count, count, age)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

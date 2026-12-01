@@ -1,5 +1,6 @@
 package com.mtga.app.feature.feed
 
+import com.mtga.app.R
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -7,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Outline
@@ -209,9 +211,9 @@ internal fun ProfileHeader(
                     feed?.stats?.let { stats ->
                         if (stats.followers != null || stats.following != null || stats.posts != null) {
                             ProfileHeaderMetrics(
-                                followers = stats.followers?.let(::compactCount),
-                                following = stats.following?.let(::compactCount),
-                                posts = stats.posts?.let(::compactCount)
+                                followers = stats.followers,
+                                following = stats.following,
+                                posts = stats.posts
                             )
                         }
                     }
@@ -357,14 +359,15 @@ private val ButtonMediumOutlineWidth: Dp = 1.dp
 // followers, following, posts on one line, 10 pt apart (12 dp here), a flow so 200 % wraps.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProfileHeaderMetrics(followers: String?, following: String?, posts: String?) {
+internal fun ProfileHeaderMetrics(followers: Long?, following: Long?, posts: Long?) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        followers?.let { MetricsItem(it, "followers") }
-        following?.let { MetricsItem(it, "following") }
-        posts?.let { MetricsItem(it, "posts") }
+        // plural() of Metrics.tsx: the word from the raw count (one, other), the number still compact.
+        followers?.let { MetricsItem(compactCount(it), pluralStringResource(R.plurals.profile_followers, it.toPluralCount())) }
+        following?.let { MetricsItem(compactCount(it), pluralStringResource(R.plurals.profile_following, it.toPluralCount())) }
+        posts?.let { MetricsItem(compactCount(it), pluralStringResource(R.plurals.profile_posts, it.toPluralCount())) }
     }
 }
 
@@ -390,6 +393,10 @@ private val AvatarTop: Dp = 104.dp
 private val AvatarLeft: Dp = 10.dp
 
 /** 870, 12,345, 566K, 53.2M: exact while short, rounded once it would not fit. */
+// https://github.com/bluesky-social/social-app/blob/main/src/screens/Profile/Header/Metrics.tsx#ProfileHeaderMetrics
+// plural(value, ...): Android's plurals take an Int, a count past it stays "other".
+private fun Long.toPluralCount(): Int = coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+
 private fun compactCount(value: Long): String = when {
     value < 10_000 -> String.format(Locale.getDefault(), "%,d", value)
     value < 1_000_000 -> "${value / 1_000}K"
