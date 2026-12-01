@@ -29,6 +29,7 @@ import com.mtga.app.data.repository.FeedRepository
 import com.mtga.app.data.repository.TimelineRepository
 import com.mtga.app.data.rss.RssFeedParser
 import com.mtga.app.data.rss.RssSource
+import com.mtga.app.data.mute.MutedWordStore
 import com.mtga.app.data.read.FeedPlaces
 import com.mtga.app.data.read.ReadMarks
 import com.mtga.app.data.settings.SettingsStore
@@ -75,6 +76,7 @@ val appModule = module {
     single { OfflineMedia(androidContext()) }
     single { ReadMarks(androidContext()) }
     single { FeedPlaces(androidContext().filesDir) }
+    single { MutedWordStore(androidContext().filesDir) }
     single { MediaSavingNotice(androidContext(), get(named("appScope"))) }
     // One video cache for the whole app: a SimpleCache must be alone on its folder.
     single { VideoCache(androidContext()) }

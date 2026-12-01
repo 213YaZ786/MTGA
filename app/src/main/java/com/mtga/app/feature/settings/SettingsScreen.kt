@@ -91,8 +91,11 @@ import com.mtga.app.ui.icon.MtgaIcons
 import com.mtga.app.ui.theme.TEXT_SCALES
 import com.mtga.app.ui.theme.textScaleLabel
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
+import com.mtga.app.data.mute.MutedWordStore
+import com.mtga.app.ui.component.MutedWordsDialog
 
-private enum class OpenDialog { NONE, THEME, TEXT_SIZE, KEEP, FREQUENCY, CLEAR, START_TAB, AUTO_DOWNLOAD, UPDATES, LAUNCH_REFRESH }
+private enum class OpenDialog { NONE, THEME, TEXT_SIZE, KEEP, FREQUENCY, CLEAR, START_TAB, AUTO_DOWNLOAD, UPDATES, LAUNCH_REFRESH, MUTED_WORDS }
 
 /** The groups of settings: one page after another on a phone, a list and the chosen one's page on a wide window. */
 private val APPEARANCE = SettingsSection("appearance", "Appearance", SettingsIcons.Palette)
@@ -152,6 +155,8 @@ fun SettingsScreen(
     viewModel: SettingsViewModel = koinViewModel()
 ) {
     val settings by viewModel.settings.collectAsState()
+    val mutedStore: MutedWordStore = koinInject()
+    val mutedWords by mutedStore.items.collectAsState()
     val storageBytes by viewModel.storageBytes.collectAsState()
     val imageCacheBytes by viewModel.imageCacheBytes.collectAsState()
     val offlineBytes by viewModel.offlineBytes.collectAsState()
@@ -261,6 +266,7 @@ fun SettingsScreen(
     }
 
     val measuring = "Measuring"
+    val mutedLabel = if (mutedWords.isEmpty()) "None" else pluralStringResource(R.plurals.muted_words, mutedWords.size, mutedWords.size)
     val storageSize = storageBytes?.let { Formatter.formatShortFileSize(context, it) }
     val cacheSize = imageCacheBytes?.let { Formatter.formatShortFileSize(context, it) }
     val mediaSize = offlineBytes?.let { "${pluralStringResource(R.plurals.files, offlineCount, offlineCount)}, ${Formatter.formatShortFileSize(context, it)}" }
@@ -409,6 +415,11 @@ fun SettingsScreen(
                         "twitter.com links. Sharing a link to MTGA works either way."
                 },
                 onClick = { openLinkSettings(context) }
+            ),
+            SettingsActionTile(
+                id = "mutedWords", name = "Muted words", title = "Muted words", icon = MtgaIcons.VisibilityOff,
+                value = mutedLabel, summary = "Posts holding a muted word are folded in the lists.",
+                onClick = { dialog = OpenDialog.MUTED_WORDS }
             )
         ),
         BACKGROUND to listOf(
@@ -653,6 +664,11 @@ fun SettingsScreen(
             dismissButton = {
                 QuietButton(onClick = { dialog = OpenDialog.NONE }) { Text("Cancel") }
             }
+        )
+        OpenDialog.MUTED_WORDS -> MutedWordsDialog(
+            store = mutedStore,
+            timerIcon = SettingsIcons.Timer,
+            onDismiss = { dialog = OpenDialog.NONE }
         )
         OpenDialog.NONE -> Unit
     }

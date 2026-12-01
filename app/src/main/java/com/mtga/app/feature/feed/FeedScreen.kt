@@ -77,6 +77,9 @@ import com.mtga.app.ui.component.ErrorPanel
 import com.mtga.app.ui.component.LocalDockPadding
 import com.mtga.app.ui.component.LocalInlinePlaying
 import com.mtga.app.ui.component.PostCard
+import com.mtga.app.ui.component.FoldedPost
+import com.mtga.app.data.mute.MutedWordStore
+import com.mtga.app.data.mute.mutedWordIn
 import com.mtga.app.ui.component.rememberInlineTarget
 import com.mtga.app.ui.component.relativeTime
 import com.mtga.app.ui.icon.MtgaIcons
@@ -123,6 +126,8 @@ fun FeedScreen(
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     val listState = rememberLazyListState()
     // Post id, attachments, start index. The id is what lets the viewer find
     // a saved copy, and it is empty for the avatar, which belongs to no post.
@@ -270,6 +275,17 @@ fun FeedScreen(
             if (shown.isEmpty()) return@LazyColumn
 
             items(shown, key = { it.id }) { post ->
+                // A post holding a muted word is folded until Show is tapped, for this visit to the screen.
+                val mutedWord = remember(post, mutedWords) {
+                    mutedWordIn(
+                        mutedWords,
+                        listOf(post.text, post.quoted?.text.orEmpty(), post.card?.title.orEmpty(), post.card?.description.orEmpty(), post.authorHandle, post.authorName) + post.links
+                    )
+                }
+                if (mutedWord != null && post.id !in revealed) {
+                    Box(Modifier.padding(horizontal = readable).animateItem()) { FoldedPost(mutedWord, onShow = { revealed = revealed + post.id }) }
+                    return@items
+                }
                 PostCard(
                     post = post,
                     onClick = { onOpenPost(post) },

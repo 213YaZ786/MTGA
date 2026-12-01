@@ -101,6 +101,9 @@ import com.mtga.app.core.model.Post
 import com.mtga.app.feature.media.MediaViewer
 import com.mtga.app.ui.component.ChallengePill
 import com.mtga.app.ui.component.PostCard
+import com.mtga.app.ui.component.FoldedPost
+import com.mtga.app.data.mute.MutedWordStore
+import com.mtga.app.data.mute.mutedWordIn
 import com.mtga.app.ui.icon.MtgaIcons
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -140,6 +143,8 @@ fun TimelineScreen(
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     // Hide read (NetNewsWire's readFiltered, per feed, "" for All): only while a feed is shown, never on Liked or Archived.
     // The read ids are a snapshot taken when the filter is turned on, the feed changes or a newer post arrives, so a
     // post marked while the reader scrolls stays in place; older pages do not change the newest id.
@@ -475,6 +480,17 @@ fun TimelineScreen(
                     }
 
                     items(state.posts, key = { it.id }) { post ->
+                        // A post holding a muted word is folded until Show is tapped, for this visit to the screen.
+                        val mutedWord = remember(post, mutedWords) {
+                            mutedWordIn(
+                                mutedWords,
+                                listOf(post.text, post.quoted?.text.orEmpty(), post.card?.title.orEmpty(), post.card?.description.orEmpty(), post.authorHandle, post.authorName) + post.links
+                            )
+                        }
+                        if (mutedWord != null && post.id !in revealed) {
+                            Box(Modifier.animateItem()) { FoldedPost(mutedWord, onShow = { revealed = revealed + post.id }) }
+                            return@items
+                        }
                         PostCard(
                             post = post,
                             // Unknown until the file is read, and unknown

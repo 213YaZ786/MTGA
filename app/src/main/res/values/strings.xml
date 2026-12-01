@@ -29,6 +29,10 @@
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>
     </plurals>
+    <plurals name="muted_words">
+        <item quantity="one">%d word</item>
+        <item quantity="other">%d words</item>
+    </plurals>
     <plurals name="post_replies">
         <item quantity="one">%s reply</item>
         <item quantity="other">%s replies</item>
