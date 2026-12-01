@@ -198,6 +198,17 @@ object MtgaIcons {
         )
     }
 
+    // Material Symbols Rounded bookmark, viewBox "0 -960 960 960", path translated by 960 on y so it is drawn inside
+    // its viewport (width and height 24dp, viewportWidth and viewportHeight 960).
+    // https://raw.githubusercontent.com/google/material-design-icons/master/symbols/web/bookmark/materialsymbolsrounded/bookmark_24px.svg#bookmark
+    val Bookmark: ImageVector by lazy {
+        val pathData = "M480,720l-168,72q-40,17-76-6.5T200,719v-519q0-33,23.5-56.5T280,120h400q33,0,56.5,23.5T760,200v519" +
+            "q0,43-36,66.5t-76,6.5l-168-72Zm0-88,200,86v-518H280v518l200-86Zm0-432H280h400-200Z"
+        ImageVector.Builder("Bookmark", 24.dp, 24.dp, viewportWidth = 960f, viewportHeight = 960f)
+            .addPath(pathData = PathParser().parsePathString(pathData).toNodes(), fill = SolidColor(Color.Black))
+            .build()
+    }
+
     private fun build(name: String, pathData: String): ImageVector =
         ImageVector.Builder(
             name = name,

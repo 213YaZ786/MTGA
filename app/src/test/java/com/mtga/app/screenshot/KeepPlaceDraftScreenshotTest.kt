@@ -65,7 +65,7 @@ import org.robolectric.annotation.GraphicsMode
  * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButton.kt#ExtendedFloatingActionButton
  * and the Surface is the app's
  * https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/ui/component/ScrollUpButton.kt#FloatingRoundButton
- * The Settings icon for "Keep my place" is MtgaIcons.Home (the feed it keeps), the closest existing one.
+ * The Settings icon for "Keep my place" is MtgaIcons.Bookmark (Material Symbols Rounded bookmark).
  * not ported: ExtendedFloatingActionButton's expand animation, elevation and FAB colours, its content slot (the label is
  * fixed), FloatingRoundButton's haptic and click (nothing is tapped in a picture), TimelineScreen's list state, paging,
  * pull to refresh and footer (the list is four fixed cards), the Settings screen's frame and its other tiles
@@ -188,7 +188,7 @@ class KeepPlaceDraftScreenshotTest : ScreenshotBase() {
                 checked = false, onChange = {}
             ),
             SettingsSwitchTile(
-                id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = MtgaIcons.Home,
+                id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = MtgaIcons.Bookmark,
                 summary = "Home opens where you left it.",
                 checked = true, onChange = {}
             )

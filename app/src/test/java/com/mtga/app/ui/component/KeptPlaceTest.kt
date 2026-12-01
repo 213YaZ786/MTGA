@@ -1,4 +1,4 @@
-package com.mtga.app.feature.feed
+package com.mtga.app.ui.component
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box

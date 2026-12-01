@@ -327,7 +327,7 @@ fun SettingsScreen(
                 checked = settings.shareAsNitter, onChange = viewModel::setShareAsNitter
             ),
             SettingsSwitchTile(
-                id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = MtgaIcons.Home,
+                id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = MtgaIcons.Bookmark,
                 summary = "Home opens where you left it.",
                 checked = settings.keepPlace, onChange = viewModel::setKeepPlace
             )
