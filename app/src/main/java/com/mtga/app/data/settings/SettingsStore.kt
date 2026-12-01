@@ -104,6 +104,8 @@ data class Settings(
     val shareAsNitter: Boolean = false,
     /** Home opens where it was left (reader kit KeptPlace); off, it opens at the top. A file without the field reads on. */
     val keepPlace: Boolean = true,
+    /** "Hide read" per feed shown ("" for All), as NetNewsWire's read filter table; a file without the field reads empty, off. */
+    val hideRead: Map<String, Boolean> = emptyMap(),
     /**
      * The first launch guide was closed. It is only offered when nothing is
      * followed yet, so an update never shows it to someone already set up.

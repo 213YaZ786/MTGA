@@ -193,6 +193,11 @@ class TimelineViewModel(
      * last request returns. The fetch in flight paints the folder shown at
      * the moment it finishes, see [fetch].
      */
+    // Turns "Hide read" on or off for one feed ("" for All), kept in settings as keepPlace is (SettingsViewModel.setKeepPlace).
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/settings/SettingsStore.kt#keepPlace
+    fun setHideRead(feed: String, enabled: Boolean) =
+        settings.update { it.copy(hideRead = it.hideRead + (feed to enabled)) }
+
     fun showFolder(name: String?) {
         if (folder == name) return
         folder = name
