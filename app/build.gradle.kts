@@ -24,8 +24,8 @@ android {
         applicationId = "com.mtga.app"
         minSdk = 31
         targetSdk = 37
-        versionCode = 169
-        versionName = "2.15.39"
+        versionCode = 170
+        versionName = "2.15.40"
     }
 
     signingConfigs {
