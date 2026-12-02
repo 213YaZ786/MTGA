@@ -75,38 +75,89 @@ class RedirectResolver {
      * this phone, the home network or a link-local address): a host written as an address is checked
      * here before the hop (PublicOnlyDns.isPublicHost), a name is judged by the client's PublicOnlyDns
      * when it connects, and the connection uses the very answer it checked (SMS's PublicOnlyDns, from
-     * Stash). Null when a hop is refused, fails or the chain is too long.
+     * Stash). Asked as a plain client, the app's name as its agent (t.co answers a browser's agent with a
+     * page that refreshes and a plain client with its 301), and three answers told apart: [LinkExpansion.Lands]
+     * where the chain ends, [LinkExpansion.Stays] when the first answer is no redirect, [LinkExpansion.Unreached]
+     * when a hop is refused, fails, has no Location or the chain is too long. Which statuses are redirects, the
+     * Location resolved against the address it came from and the refused downgrade from https to http are Ktor's
+     * HttpRedirect ([handleCall], [isRedirect]).
+     * https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/core/link/RedirectResolver.kt#expand
      */
-    suspend fun expand(url: String): String? = withContext(Dispatchers.IO) {
+    suspend fun expand(url: String): LinkExpansion = withContext(Dispatchers.IO) {
         try {
             withTimeoutOrNull(EXPAND_TIMEOUT_MS) {
                 var at = url
-                repeat(MAX_HOPS) {
-                    if (!SafeLinks.isOpenable(at) || !PublicOnlyDns.isPublicHost(java.net.URL(at).host)) return@withTimeoutOrNull null
-                    val location = try {
-                        client.prepareGet(at) { header(HttpHeaders.UserAgent, USER_AGENT) }.execute { response ->
-                            if (response.status.value in 300..399) response.headers[HttpHeaders.Location] ?: "" else null
+                repeat(MAX_HOPS) { hops ->
+                    if (!SafeLinks.isOpenable(at) || !PublicOnlyDns.isPublicHost(java.net.URL(at).host)) return@withTimeoutOrNull LinkExpansion.Unreached
+                    val call = try {
+                        client.prepareGet(at) { header(HttpHeaders.UserAgent, EXPAND_USER_AGENT) }.execute { response ->
+                            handleCall(at, response.status.value, response.headers[HttpHeaders.Location])
                         }
                     } catch (failure: Throwable) {
                         if (failure is CancellationException) throw failure
                         // A page over the cap (ResponseLimit) is a page, not a redirect: the end.
-                        if (failure.isTooLarge()) null else return@withTimeoutOrNull null
+                        if (failure.isTooLarge()) Call.Response(200) else return@withTimeoutOrNull LinkExpansion.Unreached
                     }
-                    if (location == null) return@withTimeoutOrNull at
-                    if (location.isEmpty()) return@withTimeoutOrNull null
-                    at = java.net.URL(java.net.URL(at), location).toExternalForm()
+                    when (call) {
+                        is Call.Redirect -> at = call.location
+                        is Call.Response -> return@withTimeoutOrNull if (hops == 0) LinkExpansion.Stays(call.status) else LinkExpansion.Lands(at)
+                        Call.Missing -> return@withTimeoutOrNull LinkExpansion.Unreached
+                    }
                 }
-                null
-            }
+                LinkExpansion.Unreached
+            } ?: LinkExpansion.Unreached
         } catch (failure: Throwable) {
             if (failure is CancellationException) throw failure
-            null
+            LinkExpansion.Unreached
         }
+    }
+
+    /** What one answer of a site means for [expand]. */
+    internal sealed interface Call {
+        /** A redirect: the next address, already resolved against the one asked. */
+        class Redirect(val location: String) : Call
+
+        /** Not a redirect: the chain ends here. */
+        class Response(val status: Int) : Call
+
+        /** A redirect that leads nowhere usable: no Location, no address, or a downgrade to http. */
+        data object Missing : Call
     }
 
     companion object {
         private const val MAX_HOPS = 8
         private const val EXPAND_TIMEOUT_MS = 20_000L
+
+        // The agent Expand asks with, no browser's: the app's name.
+        private const val EXPAND_USER_AGENT = "Frontr"
+
+        // Ktor's `ALLOWED_FOR_REDIRECT` and `checkHttpMethod` are not ported: Expand only ever sends GET.
+        // not ported: removeDotSegments (java.net.URL resolves "." and ".." when it joins a Location),
+        // HttpRedirectConfig, HttpResponseRedirectEvent, CROSS_AUTHORITY_REDIRECT_STRIPPED_HEADERS (no credential is sent)
+
+        /**
+         * The decision of one hop, pure (Ktor's HttpRedirect handleCall): a status that is no redirect ends the
+         * chain; a redirect without a Location, with one that is no address, or that goes from https down to
+         * http (allowHttpsDowngrade, false) leads nowhere; else the Location resolved against [previous].
+         */
+        internal fun handleCall(previous: String, status: Int, location: String?, allowHttpsDowngrade: Boolean = false): Call {
+            if (!isRedirect(status)) return Call.Response(status)
+            if (location.isNullOrBlank()) return Call.Missing
+            val next = try {
+                java.net.URL(java.net.URL(previous), location.trim())
+            } catch (failure: java.net.MalformedURLException) {
+                return Call.Missing
+            }
+            val previousProtocol = java.net.URL(previous).protocol
+            if (!allowHttpsDowngrade && previousProtocol == "https" && next.protocol != "https") return Call.Missing
+            return Call.Redirect(next.toExternalForm())
+        }
+
+        /** 301, 302, 303, 307 and 308: the statuses Ktor's HttpRedirect follows. */
+        internal fun isRedirect(status: Int): Boolean = when (status) {
+            301, 302, 307, 308, 303 -> true
+            else -> false
+        }
 
         /** The address Google's redirect notice names, or null on any other page. */
         fun noticeTarget(html: String): String? =

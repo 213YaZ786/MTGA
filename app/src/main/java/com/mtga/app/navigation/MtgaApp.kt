@@ -225,6 +225,7 @@ private fun MtgaNavHost(navController: NavHostController) {
                     SearchScreen(
                         onBack = { navController.popBackStack() },
                         initialQuery = entry.arguments?.getString("q"),
+                        onOpenProfile = { handle -> navController.navigate(Routes.feed(handle)) },
                         onOpenPost = { post -> navController.navigate(Routes.post(post.id, post.cacheOwner())) }
                     )
                 }
@@ -245,6 +246,7 @@ private fun MtgaNavHost(navController: NavHostController) {
                         handle = entry.arguments?.getString("handle").orEmpty(),
                         onBack = { navController.popBackStack() },
                         onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
+                        onOpenProfile = { other -> navController.navigate(Routes.feed(other)) },
                         onOpenPost = { post ->
                             navController.navigate(Routes.post(post.id, entry.arguments?.getString("handle").orEmpty()))
                         }
@@ -451,7 +453,9 @@ private fun MainTabs(
                             onOpenDiagnostics = onOpenDiagnostics,
                             onOpenAccounts = { go(TopDestination.ACCOUNTS.ordinal) },
                             onOpenPost = onOpenPost,
-                            onOpenSearch = onOpenSearch
+                            onOpenSearch = onOpenSearch,
+                            onOpenFolders = onOpenFolders,
+                            onOpenProfile = onOpenFeed
                         )
                         // Every scrolling screen takes the inset, so no margin of a
                         // tablet is a dead zone. Up to 2.9.7 these two did not.

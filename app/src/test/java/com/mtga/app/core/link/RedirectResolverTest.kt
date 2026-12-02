@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RedirectResolverTest {
@@ -33,6 +34,34 @@ class RedirectResolverTest {
     fun `expand refuses what is not a public web address, without any request`() {
         val resolver = RedirectResolver()
         listOf("http://127.0.0.1/x", "https://192.168.0.1/", "javascript:alert(1)", "file:///data/x", "intent:#Intent;end", "https://exa mple.org")
-            .forEach { assertNull(it, runBlocking { resolver.expand(it) }) }
+            .forEach { assertEquals(it, LinkExpansion.Unreached, runBlocking { resolver.expand(it) }) }
+    }
+
+    // The hop decision, after Ktor's HttpRedirect (isRedirect, Location resolved against the address, no downgrade):
+    // https://raw.githubusercontent.com/ktorio/ktor/main/ktor-client/ktor-client-core/common/src/io/ktor/client/plugins/HttpRedirect.kt#HttpRedirect
+    @Test
+    fun `a redirect follows its Location, relative ones against the address asked`() {
+        val absolute = RedirectResolver.handleCall("https://t.co/abc", 301, "https://example.com/a")
+        assertEquals("https://example.com/a", (absolute as RedirectResolver.Call.Redirect).location)
+        val relative = RedirectResolver.handleCall("https://t.co/x/abc", 302, "../next?a=1")
+        assertEquals("https://t.co/next?a=1", (relative as RedirectResolver.Call.Redirect).location)
+        listOf(301, 302, 303, 307, 308).forEach { assertTrue(it.toString(), RedirectResolver.isRedirect(it)) }
+    }
+
+    @Test
+    fun `an answer that is no redirect ends the chain with its status`() {
+        listOf(200, 204, 300, 304, 404, 500).forEach {
+            val call = RedirectResolver.handleCall("https://t.co/abc", it, "https://example.com/")
+            assertEquals(it, (call as RedirectResolver.Call.Response).status)
+        }
+    }
+
+    @Test
+    fun `a redirect with no usable Location, or down to http, leads nowhere`() {
+        assertEquals(RedirectResolver.Call.Missing, RedirectResolver.handleCall("https://t.co/abc", 301, null))
+        assertEquals(RedirectResolver.Call.Missing, RedirectResolver.handleCall("https://t.co/abc", 301, "  "))
+        assertEquals(RedirectResolver.Call.Missing, RedirectResolver.handleCall("https://t.co/abc", 301, "nope:/x y"))
+        assertEquals(RedirectResolver.Call.Missing, RedirectResolver.handleCall("https://t.co/abc", 301, "http://example.com/"))
+        assertTrue(RedirectResolver.handleCall("http://t.co/abc", 301, "http://example.com/") is RedirectResolver.Call.Redirect)
     }
 }

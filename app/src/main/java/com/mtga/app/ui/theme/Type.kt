@@ -41,10 +41,16 @@ val MtgaTypography = Typography(
         fontSize = 14.sp,
         lineHeight = 20.sp
     ),
+    // No text under 14 sp (requests.md point 61): the small styles take bodyMedium's and labelLarge's size and
+    // line height, their weights kept (Typography.kt of androidx material3: bodySmall Normal, label styles Medium).
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/ui/theme/Type.kt#Typography
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Typography.kt#Typography
+    bodySmall = Typography().bodySmall.copy(fontSize = 14.sp, lineHeight = 20.sp),
+    labelMedium = Typography().labelMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
     labelSmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 16.sp
+        fontSize = 14.sp,
+        lineHeight = 20.sp
     )
 )

@@ -77,6 +77,8 @@ fun PostCard(
     showStats: Boolean = true,
     /** Arrived since the last visit and not yet scrolled past. */
     unread: Boolean = false,
+    /** Opens the author's profile when the name row or the avatar is tapped (a repost's author for a repost); null leaves the header opening the post. */
+    onOpenProfile: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val compact = LocalDisplayPrefs.current.compact
@@ -104,8 +106,16 @@ fun PostCard(
 
             // Header as PostDetailScreen.kt's PostBody (https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/post/PostDetailScreen.kt#PostBody):
             // the avatar, then the name with @handle under it. The time joins the handle line, and the dot the name.
-            // not ported: PostBody's profile-tap Surface (the card's own tap opens the post).
+            // PostBody's profile tap (a Surface there) is a combinedClickable here, so the long press still holds the post
+            // (requests.md point 68; behaviour of Tusky's StatusBaseViewHolder#setupWithStatus: the avatar and the name
+            // open the account, https://github.com/tuskyapp/Tusky/blob/develop/app/src/main/java/com/keylesspalace/tusky/adapter/StatusBaseViewHolder.java#setupWithStatus).
+            val headerTap = if (onOpenProfile != null && !copy) {
+                Modifier
+                    .clip(ShapeDefaults.Large)
+                    .combinedClickable(onClick = { tap.tick(); onOpenProfile(post.authorHandle) }, onLongClick = actions::open)
+            } else Modifier
             Row(
+                modifier = headerTap,
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

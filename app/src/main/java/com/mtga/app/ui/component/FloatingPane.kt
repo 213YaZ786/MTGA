@@ -140,7 +140,7 @@ fun FloatingTop(
     // The large title is the screen's heading for TalkBack, so the small one is hidden from it.
     val collapse = LocalTitleCollapse.current
     Row(
-        modifier.fillMaxWidth().heightIn(min = TopActionSize + 16.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = TopActionSize + 16.dp).padding(horizontal = PageGutter, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Both action slots keep their room, so the name or the centre slot stays centred.

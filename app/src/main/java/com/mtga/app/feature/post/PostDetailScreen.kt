@@ -115,10 +115,12 @@ fun PostDetailScreen(
 
     val post = state.post
 
-    // The bar folds away going down and returns going up, the list full screen.
-    // A page that fits does not fold it (pageCanScroll, read at each drag).
+    // The bar folds away going down and returns only at the list's top, so it never covers the replies, the list
+    // full screen. A page that fits does not fold it (pageCanScroll, read at each drag).
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    // not ported: exitUntilCollapsedScrollBehavior (Material 3's TopAppBarDefaults function is called as it is)
     val listState = rememberLazyListState()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { pageCanScroll(listState) })
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -229,6 +231,7 @@ private fun ConversationView(
         PostCard(
             post = item,
             onClick = { onOpenPost(item) },
+            onOpenProfile = onOpenProfile,
             onOpenLink = { uriHandler.openUri(it) },
             onDownload = { downloader.download(it, item.authorHandle, item) },
             showStats = settings.showCounts,

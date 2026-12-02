@@ -26,6 +26,16 @@
     -->
     <uses-permission android:name="android.permission.DOWNLOAD_WITHOUT_NOTIFICATION" />
 
+    <!-- Ported from StoreLink's header (https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/core/update/StoreLink.kt#StoreLink),
+         LinkedOut's lines. Store's door (update kit): the app tells Store when it opens and when the user leaves it. -->
+    <uses-permission android:name="com.yaz.store.permission.DOOR" />
+
+    <!-- Package visibility (https://developer.android.com/training/package-visibility) without QUERY_ALL_PACKAGES:
+         Store only. -->
+    <queries>
+        <package android:name="com.yaz.store" />
+    </queries>
+
     <application
         android:memtagMode="sync"
         android:name=".MtgaApplication"

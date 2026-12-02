@@ -42,7 +42,7 @@ fun EmptyZone(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
-    Box(modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.fillMaxWidth().padding(horizontal = PageGutter), contentAlignment = Alignment.Center) {
         Box(Modifier.widthIn(max = 520.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
             Column(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),

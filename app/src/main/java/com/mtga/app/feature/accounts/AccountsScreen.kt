@@ -30,6 +30,7 @@ import com.mtga.app.ui.component.LocalBannerProbe
 import com.mtga.app.ui.component.MenuPill
 import com.mtga.app.ui.component.SelectableDropdownMenuItem
 import com.mtga.app.ui.component.EmptyZone
+import com.mtga.app.ui.component.PageGutter
 import com.mtga.app.ui.component.BoldButton
 import com.mtga.app.navigation.LocalReadableInset
 import com.mtga.app.ui.component.FolderDialog
@@ -220,9 +221,9 @@ fun AccountsScreen(
             // The banner and the search field are rows of the list, so the
             // whole screen scrolls, under the status bar too.
             contentPadding = PaddingValues(
-                start = 16.dp + LocalReadableInset.current,
+                start = PageGutter + LocalReadableInset.current,
                 top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
-                end = 16.dp + LocalReadableInset.current,
+                end = PageGutter + LocalReadableInset.current,
                 bottom = 16.dp + LocalDockPadding.current
             ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -242,16 +243,17 @@ fun AccountsScreen(
                 // is in the field's words and in the menu's rows).
                 // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/SearchBar.kt#AppBarWithSearch
                 // not ported: AppBarWithSearch (the app's AppBarWithSearch in ui/component/FeedBanner.kt is its port, used as it is)
-                Box(Modifier.fullBleed(16.dp).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Box(Modifier.fullBleed(PageGutter).padding(horizontal = PageGutter, vertical = 8.dp)) {
                     AppBarWithSearch(
                         inputField = {
                             SearchCapsuleField(
                                 searchIcon = MtgaIcons.Search,
                                 value = query,
                                 onValueChange = { query = it },
-                                hints = listOf(
-                                    pluralStringResource(R.plurals.search_accounts_or_handle, rows.size, rows.size),
-                                    pluralStringResource(R.plurals.search_accounts, rows.size, rows.size)
+                                // The folder shown is what is counted; an empty one never says "Search 0 accounts".
+                                hints = if (inFolder.isEmpty()) listOf("Handle or link") else listOf(
+                                    pluralStringResource(R.plurals.search_accounts_or_handle, inFolder.size, inFolder.size),
+                                    pluralStringResource(R.plurals.search_accounts, inFolder.size, inFolder.size)
                                 ),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 keyboardActions = searchActions
@@ -348,8 +350,20 @@ fun AccountsScreen(
                 )
             }
 
+            // Each state says its own words (requests.md point 62): nobody followed, or a folder with no account.
+            // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/accounts/AccountsScreen.kt#AccountsScreen
             if (rows.isEmpty() && trimmed.isEmpty()) {
                 item(key = "empty") { EmptyState(Modifier.fillParentMaxHeight(0.7f)) }
+            } else if (folder != null && inFolder.isEmpty() && trimmed.isEmpty()) {
+                item(key = "folder-empty") {
+                    EmptyZone(
+                        title = "Nothing in $folder",
+                        message = "File accounts here in Folders.",
+                        actionLabel = "Open Folders",
+                        onAction = onOpenFolders,
+                        modifier = Modifier.fillParentMaxHeight(0.7f)
+                    )
+                }
             }
         }
     }
@@ -455,9 +469,7 @@ private fun Hint(text: String) {
 private fun EmptyState(modifier: Modifier = Modifier) {
     EmptyZone(
         title = "No accounts yet",
-        message = "Type a handle above to read a profile, then follow it to build your timeline. " +
-            "Handles stay on this device and are never sent anywhere except to the server " +
-            "that serves the feed.",
+        message = "Type a handle above.",
         icon = MtgaIcons.Person,
         modifier = modifier
     )

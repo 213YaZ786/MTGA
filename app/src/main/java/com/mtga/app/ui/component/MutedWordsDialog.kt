@@ -202,7 +202,7 @@ private fun MutedWordRow(word: MutedWord, left: String, remove: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(word.value, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-            Text(left, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            Text(left, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
         BoldIconButton(onClick = remove) { Icon(MutedWordsIcons.Close, contentDescription = "Remove ${word.value}", modifier = Modifier.size(24.dp)) }
     }

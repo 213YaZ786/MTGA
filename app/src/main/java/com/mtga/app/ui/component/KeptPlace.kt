@@ -15,6 +15,21 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 
+/** The offset a place keeps while a header item is the first visible: the feed is at its top. */
+private const val TOP_OFFSET = -1
+
+private const val KEY_SEPARATOR = '\u0000'
+
+/**
+ * The key of a post's item in a feed's list: the feed, then the post's id, so a switch of feed replaces the items
+ * instead of sliding the posts two feeds share (LazyColumn keys are what animateItem follows).
+ * Ported from https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#requestScrollToItem
+ */
+fun feedItemKey(feed: String, id: String): String = "$feed$KEY_SEPARATOR$id"
+
+/** The post's id inside an item's key: a key without a feed (a plain id) is its own id. */
+fun idOfItemKey(key: String): String = key.substringAfterLast(KEY_SEPARATOR)
+
 /** What the list follows of one feed's place: set once the feed has been restored. */
 private class LazyListScrollPosition {
     var lastKnownFirstItemKey: String? = null
@@ -62,10 +77,16 @@ fun rememberKeptPlace(
         if (itemCount == 0 || scrollPosition.lastKnownFirstItemKey == feed) return@LaunchedEffect
         places.load()
         val place = places.get(feed)
+        scrollPosition.lastKnownFirstItemKey = feed
+        if (place == null || place.offset == TOP_OFFSET) {
+            // At its top, or never seen: the header items stay, item 0 at 0.
+            scrollPosition.pendingScrollToItem = null
+            state.requestScrollToItem(0, 0)
+            return@LaunchedEffect
+        }
         val index = placeIndex(items, itemTimes, place)
         scrollPosition.pendingScrollToItem = items[index]
-        scrollPosition.lastKnownFirstItemKey = feed
-        val scrollOffset = if (place != null && items[index] == place.postId) place.offset else 0
+        val scrollOffset = if (items[index] == place.postId) place.offset else 0
         state.requestScrollToItem(index + header, scrollOffset)
     }
 
@@ -76,7 +97,7 @@ fun rememberKeptPlace(
                 val visibleItemsInfo = state.layoutInfo.visibleItemsInfo
                 if (scrollPosition.lastKnownFirstItemKey != feed || visibleItemsInfo.size == 0 || items.size == 0) return@collect
                 val first = visibleItemsInfo.firstOrNull { it.index >= header } ?: return@collect
-                val key = first.key as? String ?: return@collect
+                val key = idOfItemKey(first.key as? String ?: return@collect)
                 val newIndex = first.index - header
                 if (newIndex >= items.size) return@collect
                 if (scrollPosition.pendingScrollToItem != null) {
@@ -84,7 +105,7 @@ fun rememberKeptPlace(
                     if (key != scrollPosition.pendingScrollToItem && state.canScrollForward) return@collect
                     scrollPosition.pendingScrollToItem = null
                 }
-                places.put(feed, FeedPlace(key, if (index >= header) scrollOffset else 0, itemTimes.getOrElse(newIndex) { 0L }))
+                places.put(feed, FeedPlace(key, if (index >= header) scrollOffset else TOP_OFFSET, itemTimes.getOrElse(newIndex) { 0L }))
             }
     }
 
@@ -118,7 +139,7 @@ fun MarkSeenPassed(
         snapshotFlow { state.firstVisibleItemIndex }.collect { index ->
             for (item in state.layoutInfo.visibleItemsInfo) {
                 val key = item.key
-                if (key is String && item.index >= header) viewableItems += key
+                if (key is String && item.index >= header) viewableItems += idOfItemKey(key)
             }
             if (index <= header) return@collect
             val info = items.take(index - header).filter { it in viewableItems }

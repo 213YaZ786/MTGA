@@ -132,6 +132,45 @@ class KeptPlaceTest {
         assertEquals(5, list.firstVisibleItemIndex)
     }
 
+    // Same restore as the first test, for a feed left at its top:
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#requestScrollToItem
+    @Test
+    fun `a feed left at its top comes back with item 0 first`() {
+        val kept = places("News" to FeedPlace("p7", 0, 993L))
+        show(kept)
+        assertEquals(0, list.firstVisibleItemIndex)
+        assertEquals(0, list.firstVisibleItemScrollOffset)
+        feed = "News"
+        compose.waitForIdle()
+        assertEquals(8, list.firstVisibleItemIndex)
+        feed = ""
+        compose.waitForIdle()
+        assertEquals(0, list.firstVisibleItemIndex)
+        assertEquals(0, list.firstVisibleItemScrollOffset)
+    }
+
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#requestScrollToItem
+    @Test
+    fun `a feed left mid list comes back where it was`() {
+        show(places("" to FeedPlace("p3", 15, 997L), "News" to FeedPlace("p7", 0, 993L)))
+        assertEquals(4, list.firstVisibleItemIndex)
+        assertEquals(15, list.firstVisibleItemScrollOffset)
+        feed = "News"
+        compose.waitForIdle()
+        feed = ""
+        compose.waitForIdle()
+        assertEquals(4, list.firstVisibleItemIndex)
+        assertEquals(15, list.firstVisibleItemScrollOffset)
+    }
+
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/foundation/foundation/src/commonMain/kotlin/androidx/compose/foundation/lazy/LazyListState.kt#requestScrollToItem
+    @Test
+    fun `a feed never seen opens at item 0`() {
+        show(places())
+        assertEquals(0, list.firstVisibleItemIndex)
+        assertEquals(0, list.firstVisibleItemScrollOffset)
+    }
+
     @Test
     fun `keepPlace off opens at index 0`() {
         enabled = false

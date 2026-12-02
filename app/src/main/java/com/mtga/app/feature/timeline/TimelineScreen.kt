@@ -6,6 +6,10 @@ import com.mtga.app.data.read.FeedPlaces
 import com.mtga.app.ui.component.MarkSeenPassed
 import com.mtga.app.ui.component.rememberKeptPlace
 import com.mtga.app.ui.component.unreadAbove
+import com.mtga.app.ui.component.feedItemKey
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
@@ -123,6 +127,8 @@ fun TimelineScreen(
     onOpenAccounts: () -> Unit,
     onOpenPost: (Post) -> Unit,
     onOpenSearch: () -> Unit,
+    onOpenFolders: () -> Unit,
+    onOpenProfile: (String) -> Unit,
     viewModel: TimelineViewModel = koinViewModel()
 ) {
     val loaded by viewModel.state.collectAsState()
@@ -134,8 +140,15 @@ fun TimelineScreen(
     var special by rememberSaveable { mutableStateOf<String?>(null) }
     val unfiltered = remember(loaded, marked, special) {
         when (special) {
-            LIKED -> loaded.copy(posts = marked.liked.sortedByDescending { it.publishedAtMillis }, folder = LIKED, canLoadMore = false)
-            ARCHIVED -> loaded.copy(posts = marked.archived.sortedByDescending { it.publishedAtMillis }, folder = ARCHIVED, canLoadMore = false)
+            // Liked and Archived are local views: they never take Home's errors, loading or paging (requests.md point 62).
+            LIKED -> loaded.copy(
+                posts = marked.liked.sortedByDescending { it.publishedAtMillis }, folder = LIKED, canLoadMore = false,
+                errors = emptyMap(), loading = false, loadingMore = false, pagingFailed = false
+            )
+            ARCHIVED -> loaded.copy(
+                posts = marked.archived.sortedByDescending { it.publishedAtMillis }, folder = ARCHIVED, canLoadMore = false,
+                errors = emptyMap(), loading = false, loadingMore = false, pagingFailed = false
+            )
             else -> if (marked.archived.isEmpty()) loaded else loaded.copy(posts = loaded.posts.filterNot { marked.isArchived(it.id) })
         }
     }
@@ -350,7 +363,7 @@ fun TimelineScreen(
         // Home is empty, failed or full, and whatever the scroll position.
         Box(Modifier.fillMaxSize()) {
         when {
-            state.followedCount == 0 -> Column(
+            special == null && state.followedCount == 0 -> Column(
                 Modifier.fillMaxSize().padding(padding).padding(horizontal = LocalReadableInset.current)
             ) {
                 banner()
@@ -427,8 +440,9 @@ fun TimelineScreen(
                 val inline = rememberInlineTarget(
                     listState = listState,
                     posts = state.posts,
-                    keyOf = { it.id },
-                    paused = viewing != null
+                    keyOf = { feedItemKey(state.folder.orEmpty(), it.id) },
+                    paused = viewing != null,
+                    keySpace = state.folder
                 )
                 CompositionLocalProvider(LocalInlinePlaying provides inline) {
                 // The Home zone is the one row drawn above the posts, so an
@@ -467,19 +481,30 @@ fun TimelineScreen(
                         }
                     }
 
-                    if (unfiltered.posts.isEmpty() && !state.loading && state.folder != null) {
-                        item(key = "folder-empty") {
+                    // Each view says its own state, one title and at most one instruction (requests.md point 62): the button
+                    // only where it leads somewhere (Open Folders, for a folder with no account).
+                    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/timeline/TimelineScreen.kt#TimelineScreen
+                    if (unfiltered.posts.isEmpty() && !state.loading) {
+                        item(key = "view-empty") {
+                            val name = state.folder
+                            val none = when {
+                                name == LIKED -> Triple("No liked posts", "Hold a post, then tap Like.", false)
+                                name == ARCHIVED -> Triple("No archived posts", "Hold a post, then tap Archive.", false)
+                                name == null -> Triple("No posts yet", "Pull down to refresh.", false)
+                                followed.none { it.folder == name } -> Triple("Nothing in $name", "File accounts here in Folders.", true)
+                                else -> Triple("No posts in $name", "Pull down to refresh.", false)
+                            }
                             EmptyState(
-                                title = "Nothing in ${state.folder} yet",
-                                message = "File accounts here from Accounts, or show every account.",
-                                actionLabel = "Show every account",
-                                onAction = { viewModel.showFolder(null) },
+                                title = none.first,
+                                message = none.second,
+                                actionLabel = if (none.third) "Open Folders" else null,
+                                onAction = if (none.third) onOpenFolders else null,
                                 modifier = Modifier.fillParentMaxHeight(0.7f).animateItem()
                             )
                         }
                     }
 
-                    items(state.posts, key = { it.id }) { post ->
+                    items(state.posts, key = { feedItemKey(state.folder.orEmpty(), it.id) }) { post ->
                         // A post holding a muted word is folded until Show is tapped, for this visit to the screen.
                         val mutedWord = remember(post, mutedWords) {
                             mutedWordIn(
@@ -498,6 +523,7 @@ fun TimelineScreen(
                             // one frame at launch would be worse than none.
                             unread = marksReady && post.id !in readIds,
                             onClick = { onOpenPost(post) },
+                            onOpenProfile = onOpenProfile,
                             onOpenLink = { uriHandler.openUri(it) },
                             onDownload = { downloader.download(it, post.authorHandle, post) },
                             showStats = settings.showCounts,
@@ -532,9 +558,10 @@ fun TimelineScreen(
                     label = if (newAbove > 0) pluralStringResource(R.plurals.new_above_label, newAbove, newAbove) else "Back to the top",
                     icon = MtgaIcons.ArrowUp,
                     onClick = { scope.launch { listState.animateScrollToItem(0) } },
+                    // Centred above the dock, in either thumb's reach (requests.md point 65).
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 16.dp + LocalReadableInset.current, bottom = LocalDockPadding.current + 16.dp)
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = LocalDockPadding.current + 16.dp)
                 )
             }
         }
@@ -553,11 +580,13 @@ fun TimelineScreen(
 
 @Composable
 private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit) {
+    // The end of a list says nothing and takes no room; the three other states share one height (a mark, a failure with
+    // its button, the button), so the list does not jump between them.
     Box(
-        modifier = Modifier.fillMaxWidth().padding(24.dp),
+        modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center
     ) {
-        // Crossfade between the footer's states (mark, button, text) instead of swapping them at once.
+        // Crossfade between the footer's states (mark, button, failure) instead of swapping them at once.
         val kind = when {
             state.loadingMore -> 0
             state.pagingFailed -> 1
@@ -566,30 +595,35 @@ private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit) {
         }
         Crossfade(targetState = kind, label = "timelineFooter") { shown ->
         when (shown) {
-            0 -> LoadingMark(size = 28.dp)
-            1 -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    "Couldn't load older posts. The server is busy, " +
-                        "which usually clears in a minute.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                BoldButton(onClick = onLoadMore) { Text("Try again") }
+            3 -> Spacer(Modifier.height(0.dp))
+            else -> Box(Modifier.fillMaxWidth().heightIn(min = FOOTER_HEIGHT).padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                when (shown) {
+                    0 -> LoadingMark(size = 28.dp)
+                    1 -> Column(
+                        Modifier.padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "Older posts did not load",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        BoldButton(onClick = onLoadMore) { Text("Try again") }
+                    }
+                    else -> BoldButton(onClick = onLoadMore) { Text("Load older posts") }
+                }
             }
-            2 -> BoldButton(onClick = onLoadMore) { Text("Load older posts") }
-            else -> Text(
-                "No older posts available.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
         }
         }
     }
 }
 
 private const val LOAD_MORE_THRESHOLD = 5
+
+/** The footer's one height while it shows something: the failure with its button is the tallest. */
+private val FOOTER_HEIGHT = 112.dp
 
 /** The Home zone is the one row drawn above the posts, so a list index minus this is a post index. */
 private const val HOME_HEADER_ITEMS = 1
@@ -601,8 +635,8 @@ private const val BACK_TO_TOP_AFTER = 5
 private fun EmptyState(
     title: String,
     message: String,
-    actionLabel: String,
-    onAction: () -> Unit,
+    actionLabel: String?,
+    onAction: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
     // A zone centred in the space, like every empty screen, so an empty

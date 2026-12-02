@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.mtga.app.navigation.LocalReadableInset
 import com.mtga.app.ui.component.BoldButton
+import com.mtga.app.ui.component.EmptyZone
+import com.mtga.app.ui.component.PageGutter
 import com.mtga.app.ui.component.BoldIconButton
 import com.mtga.app.ui.component.QuietButton
 import com.mtga.app.ui.component.BarTitle
@@ -78,10 +80,12 @@ fun SavedMediaScreen(
     val state by viewModel.state.collectAsState()
     val context = LocalContext.current
 
-    // The bar folds away going down and returns going up, the grid full screen.
+    // The bar folds away going down and returns only at the grid's top, the grid full screen.
     // The grid's state is made here: it stays at "cannot scroll" while no grid is drawn (pageCanScroll).
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
+    // not ported: exitUntilCollapsedScrollBehavior (Material 3's TopAppBarDefaults function is called as it is)
     val gridState = rememberLazyGridState()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { pageCanScroll(gridState) })
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(gridState) })
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         // The page's ground is painted under the whole app, see MainActivity.
@@ -101,17 +105,22 @@ fun SavedMediaScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             if (state.rows.isEmpty()) {
-                Text(
-                    if (state.loading) {
-                        "Reading the folder"
-                    } else {
-                        "Nothing saved yet. Turn on automatic saving in Settings, Media."
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center).padding(32.dp)
-                )
+                if (state.loading) {
+                    Text(
+                        "Reading the folder",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center).padding(32.dp)
+                    )
+                } else {
+                    // The state alone, one title and one instruction (requests.md point 62).
+                    EmptyZone(
+                        title = "Nothing saved yet",
+                        message = "Turn on saving in Settings, Media.",
+                        modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = LocalReadableInset.current)
+                    )
+                }
                 return@Box
             }
 
@@ -120,8 +129,8 @@ fun SavedMediaScreen(
                 columns = GridCells.Adaptive(CELL_MIN),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = LocalReadableInset.current + 16.dp,
-                    end = LocalReadableInset.current + 16.dp,
+                    start = LocalReadableInset.current + PageGutter,
+                    end = LocalReadableInset.current + PageGutter,
                     bottom = 24.dp
                 ).plus(padding),
                 horizontalArrangement = Arrangement.spacedBy(GAP),

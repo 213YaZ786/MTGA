@@ -12,6 +12,7 @@ import com.mtga.app.ui.component.BoldButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
+import com.mtga.app.ui.component.EmptyZone
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.ShapeDefaults
@@ -100,6 +101,7 @@ fun FeedScreen(
     onBack: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenPost: (Post) -> Unit,
+    onOpenProfile: (String) -> Unit,
     viewModel: FeedViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
@@ -272,7 +274,18 @@ fun FeedScreen(
             }
 
             // The list's own 96 dp mark is gone: the pull's mark above the header shows the load.
-            if (shown.isEmpty()) return@LazyColumn
+            // A profile without posts says so, one title and one instruction (requests.md point 62), under its header.
+            // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/feed/FeedScreen.kt#FeedScreen
+            if (shown.isEmpty()) {
+                if (!state.loading && state.error == null) item(key = "empty") {
+                    EmptyZone(
+                        title = "No posts yet",
+                        message = "Pull down to refresh.",
+                        modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = readable).animateItem()
+                    )
+                }
+                return@LazyColumn
+            }
 
             items(shown, key = { it.id }) { post ->
                 // A post holding a muted word is folded until Show is tapped, for this visit to the screen.
@@ -289,6 +302,7 @@ fun FeedScreen(
                 PostCard(
                     post = post,
                     onClick = { onOpenPost(post) },
+                    onOpenProfile = onOpenProfile,
                     onOpenLink = { uriHandler.openUri(it) },
                     onDownload = { downloader.download(it, post.authorHandle, post) },
                     showStats = settings.showCounts,
@@ -314,12 +328,8 @@ fun FeedScreen(
                             1, 2 -> BoldButton(onClick = { viewModel.loadMore(manual = true) }) {
                                 Text(if (shown == 1) "Try again" else "Load older posts")
                             }
-                            else -> Text(
-                                "No older posts available.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
+                            // The end of a list says nothing (requests.md point 62).
+                            else -> Spacer(Modifier.height(0.dp))
                         }
                     }
                 }

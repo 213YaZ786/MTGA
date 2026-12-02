@@ -4,6 +4,7 @@ import com.mtga.app.ui.component.FloatingTopBar
 import com.mtga.app.R
 import androidx.compose.ui.res.pluralStringResource
 import com.mtga.app.ui.component.pageCanScroll
+import com.mtga.app.ui.component.PageGutter
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -116,8 +117,8 @@ fun DiagnosticsScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 16.dp + LocalReadableInset.current,
-                end = 16.dp + LocalReadableInset.current,
+                start = PageGutter + LocalReadableInset.current,
+                end = PageGutter + LocalReadableInset.current,
                 top = 16.dp,
                 bottom = 16.dp
             ).plus(padding),
@@ -155,18 +156,8 @@ fun DiagnosticsScreen(
                 }
             }
 
-            item {
-                Text(
-                    "MTGA reads public Nitter front ends. Those instances are under legal " +
-                        "pressure from X Corp and can disappear without notice. When every " +
-                        "instance here is red, that is the upstream situation, not a fault " +
-                        "in the app.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            // The opening paragraph about Nitter is gone (requests.md point 62): the connection check starts on its results.
+            // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/diagnostics/DiagnosticsScreen.kt#DiagnosticsScreen
         }
     }
 

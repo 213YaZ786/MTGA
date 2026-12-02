@@ -53,9 +53,9 @@
         <item quantity="one">%d post</item>
         <item quantity="other">%d posts</item>
     </plurals>
-    <plurals name="search_saved">
-        <item quantity="one">Search through %d post saved on this phone, offline.</item>
-        <item quantity="other">Search through %d posts saved on this phone, offline.</item>
+    <plurals name="search_saved_posts">
+        <item quantity="one">Search %1$s saved post</item>
+        <item quantity="other">Search %1$s saved posts</item>
     </plurals>
     <plurals name="search_accounts_or_handle">
         <item quantity="one">Search %d account or open a handle</item>

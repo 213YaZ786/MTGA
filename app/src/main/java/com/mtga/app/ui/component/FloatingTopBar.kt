@@ -94,7 +94,7 @@ fun FloatingTopBar(
             .statusBarsPadding()
             // The inset keeps the zone over the readable column on a wide
             // window.
-            .padding(horizontal = 16.dp + LocalReadableInset.current, vertical = 8.dp)
+            .padding(horizontal = PageGutter + LocalReadableInset.current, vertical = 8.dp)
     ) {
         ZoneSurface(
             shape = ShapeDefaults.ExtraLarge,

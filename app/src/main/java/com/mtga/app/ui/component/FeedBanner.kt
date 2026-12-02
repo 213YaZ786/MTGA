@@ -70,7 +70,7 @@ fun FeedBanner(
         modifier
             .fillMaxWidth()
             .heightIn(min = BannerActionSize + 16.dp)
-            .padding(horizontal = 16.dp, vertical = BannerGap),
+            .padding(horizontal = PageGutter, vertical = BannerGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Both action slots keep their room, so the pair stays centred.
@@ -81,7 +81,7 @@ fun FeedBanner(
                 subtitle?.let {
                     Text(
                         it,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
@@ -143,7 +143,7 @@ fun FeedBanner(
         modifier
             .fillMaxWidth()
             .heightIn(min = BannerActionSize + 16.dp)
-            .padding(horizontal = 16.dp, vertical = BannerGap),
+            .padding(horizontal = PageGutter, vertical = BannerGap),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Both action slots keep their room, so the pair stays centred.
@@ -163,7 +163,7 @@ fun FeedBanner(
                 subcompose("subtitle:$text") {
                     Text(
                         text,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         maxLines = 1,

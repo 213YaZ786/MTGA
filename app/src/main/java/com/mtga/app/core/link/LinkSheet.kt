@@ -83,7 +83,7 @@ fun LinkSheet(
     onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
     extraWarnings: List<LinkWarnings.Warning> = emptyList(),
-    expand: (suspend (String) -> String?)? = null
+    expand: (suspend (String) -> LinkExpansion)? = null
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -91,7 +91,10 @@ fun LinkSheet(
     // The address on show: the one given, then where Expand found it leads.
     var shown by remember(url) { mutableStateOf(url) }
     var expanding by remember(url) { mutableStateOf(false) }
-    var nothingMore by remember(url) { mutableStateOf(false) }
+    // What the last Expand could not give: the site says nothing more, or could not be reached.
+    var expandLine by remember(url) { mutableStateOf<String?>(null) }
+    // The site gave no address: the same answer would come again, so Expand leaves (Unreached keeps it, a retry).
+    var expandStays by remember(url) { mutableStateOf(false) }
     val clean = remember(shown) { LinkCleaner.clean(shown) }
     val found = remember(shown) { ClearUrls.inspect(shown) }
     val host = remember(clean) { LinkWarnings.host(clean) }
@@ -158,10 +161,10 @@ fun LinkSheet(
                         )
                     }
                 }
-                if (nothingMore) {
+                expandLine?.let { line ->
                     Text(
-                        "It leads nowhere else",
-                        style = MaterialTheme.typography.bodySmall,
+                        line,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
@@ -177,16 +180,24 @@ fun LinkSheet(
                             haptics.tick()
                             share(context, clean)
                         })
-                        if (expand != null) {
+                        // Expand only while the address on show is a known shortener's: it leaves once the address lands elsewhere.
+                        if (expand != null && host != null && !expandStays && Shorteners.isShortener(host.encoded)) {
                             // "Expanding" is the longer label: the buttons are measured on it, so they do not move.
                             add(LinkAction(if (expanding) "Expanding" else "Expand", measureAs = "Expanding", enabled = !expanding) {
                                 haptics.tick()
                                 expanding = true
-                                nothingMore = false
+                                expandLine = null
                                 scope.launch {
-                                    val end = expand(clean)
+                                    val answer = expand(clean)
                                     expanding = false
-                                    if (end != null && LinkCleaner.clean(end) != clean) shown = end else nothingMore = true
+                                    when (answer) {
+                                        is LinkExpansion.Lands -> shown = answer.url
+                                        is LinkExpansion.Stays -> {
+                                            expandStays = true
+                                            expandLine = "${host.encoded} gives no address"
+                                        }
+                                        LinkExpansion.Unreached -> expandLine = "${host.encoded} could not be reached"
+                                    }
                                 }
                             })
                         }
@@ -205,6 +216,22 @@ fun LinkSheet(
             }
         }
     }
+}
+
+/**
+ * What a site answered to Expand (RedirectResolver.expand): where the link ends, nothing more, or no answer.
+ * Taken from LinkSheet's own state (shown, nothingMore), the three outcomes of its Expand told apart:
+ * https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/core/link/LinkSheet.kt#LinkSheet
+ */
+sealed interface LinkExpansion {
+    /** The chain of redirects ended at [url]. */
+    data class Lands(val url: String) : LinkExpansion
+
+    /** The first answer was no redirect (its [status]): the site gives no other address. */
+    data class Stays(val status: Int) : LinkExpansion
+
+    /** Network down, host refused, no Location, or too many hops. */
+    data object Unreached : LinkExpansion
 }
 
 /** One button of [LinkButtons]; [main] is the one filled button, [measureAs] the label the width is measured on. */
