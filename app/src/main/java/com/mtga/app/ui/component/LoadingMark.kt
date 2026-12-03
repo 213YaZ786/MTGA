@@ -1,9 +1,7 @@
 package com.mtga.app.ui.component
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -70,6 +68,9 @@ fun LoadingMark(
     // https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation-core/samples/src/main/java/androidx/compose/animation/core/samples/AnimatableSamples.kt#AnimatableAnimateToGenericsType
     // (the sample's Animatable remembered, moved by animateTo in a coroutine; its tap detection and Offset are not ported:
     // the target is the clock or the pull, not a touch).
+    // The glide to a gesture's progress moves the feathers: the theme's fast spatial spring (Suite U19, 2026-12-03).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
+    val motionScheme = MaterialTheme.motionScheme
     val currentProgress by rememberUpdatedState(progress)
     val clock = remember { Animatable(if (running) 0f else currentProgress() / 3f) }
     LaunchedEffect(running) {
@@ -84,7 +85,7 @@ fun LoadingMark(
             }
         } else {
             // A gesture lets the feathers in a third of a fall at most.
-            snapshotFlow { currentProgress() / 3f }.collectLatest { clock.animateTo(it, tween(90, easing = LinearEasing)) }
+            snapshotFlow { currentProgress() / 3f }.collectLatest { clock.animateTo(it, motionScheme.fastSpatialSpec()) }
         }
     }
 

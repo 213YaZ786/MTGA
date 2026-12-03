@@ -166,7 +166,7 @@ private fun WelcomeStartDraft(tiles: List<SetupTile>, onStart: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(Modifier.height(24.dp))
-                SetupTileGrid(tiles) {}
+                SetupTileGrid(tiles)
                 // ScrollView bottom content inset: the button, its 16 dp and the navigation bar.
                 Spacer(Modifier.height(104.dp))
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))

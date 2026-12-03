@@ -191,7 +191,7 @@ private fun WelcomeRoundStartDraft(tiles: List<SetupTile>, onStart: () -> Unit) 
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(Modifier.height(24.dp))
-                SetupTileGrid(tiles) {}
+                SetupTileGrid(tiles)
                 Spacer(Modifier.height(40.dp))
                 RoundStartDraftButton(onClick = onStart, description = "Start")
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))

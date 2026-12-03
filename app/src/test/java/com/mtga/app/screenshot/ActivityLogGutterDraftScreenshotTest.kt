@@ -38,9 +38,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * requests.md point 63: one 16 dp gutter for every pane of a screen. The Activity log is the real DebugLogScreen (the
- * floating capsule with Back and Clear, the Copy all row and the entries on the capsule's own 16 dp, set once on the
- * list's contentPadding) with fixed entries recorded in the app's RequestLog; Search's top stays a draft of its capsule
+ * requests.md point 63: one 16 dp gutter for every pane of a screen. The Activity log is the real DebugLogScreen (since
+ * point 74 its bare title pinned, the Copy all, Save to Downloads and Clear row and the entries on PageGutter, set once on
+ * the list's contentPadding) with fixed entries recorded in the app's RequestLog; Search's top stays a draft of its capsule
  * "Search" with its field pane under it on the same gutter (the real SearchScreen needs its view model).
  * Pictures: activity_log_gutter_draft, search_gutter_draft (phone and tablet, light and dark), with _edge_font200 and
  * _edge_narrow.

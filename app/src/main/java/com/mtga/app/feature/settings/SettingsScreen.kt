@@ -25,21 +25,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
-import com.mtga.app.ui.component.pageCanScroll
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,7 +71,6 @@ import com.mtga.app.ui.component.SettingsSection
 import com.mtga.app.ui.component.SettingsSectionTitle
 import com.mtga.app.ui.component.SettingsSwitchTile
 import com.mtga.app.ui.component.SettingsTile
-import com.mtga.app.ui.component.SettingsTileDialogs
 import com.mtga.app.ui.component.SettingsTileGrid
 import com.mtga.app.ui.component.SideDockClearance
 import com.mtga.app.ui.component.ZoneAlertDialog
@@ -121,6 +108,80 @@ private fun autoDownloadLabel(value: AutoDownload): String = when (value) {
     AutoDownload.ANY -> "On Wi-Fi or mobile data"
 }
 
+// Each section's switches, functions of their own: SettingsScreen is past the limit of what Robolectric's
+// instrumentation can rewrite (ASM's "Too many operations"), as Frontr's appearanceTiles.
+// https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#appearanceTiles
+// not ported: keepPlaceTile (Keep my place sits in readingTiles beside Share as Nitter, the one switch list per section)
+private fun appearanceTiles(settings: com.mtga.app.data.settings.Settings, viewModel: SettingsViewModel) = listOf(
+    SettingsSwitchTile(
+        id = "black", name = "Pure black", title = "Pure black", icon = SettingsIcons.Night,
+        summary = "Deeper blacks at night",
+        checked = settings.pureBlack, enabled = settings.themeMode != ThemeMode.LIGHT,
+        onChange = viewModel::setPureBlack
+    ),
+    SettingsSwitchTile(
+        id = "glass", name = "Glass effects", title = "Glass effects", icon = SettingsIcons.AutoAwesome,
+        summary = "Liquid glass over your wallpaper's colours",
+        checked = settings.glass, onChange = viewModel::setGlass
+    ),
+    SettingsSwitchTile(
+        id = "counts", name = "Counts", title = "Show counts", icon = MtgaIcons.Heart,
+        summary = "Replies, reposts and likes under each post",
+        checked = settings.showCounts, onChange = viewModel::setShowCounts
+    ),
+    SettingsSwitchTile(
+        id = "compact", name = "Compact posts", title = "Compact posts", icon = SettingsIcons.GridView,
+        summary = "More posts on screen",
+        checked = settings.compactPosts, onChange = viewModel::setCompactPosts
+    ),
+    SettingsSwitchTile(
+        id = "square", name = "Square avatars", title = "Square avatars", icon = MtgaIcons.Person,
+        summary = "Rounded squares instead of circles",
+        checked = settings.squareAvatars, onChange = viewModel::setSquareAvatars
+    )
+)
+
+// Media's, Sources' and Reading's switches, split out the same way, as appearanceTiles above.
+private fun mediaTiles(settings: com.mtga.app.data.settings.Settings, viewModel: SettingsViewModel) = listOf(
+    SettingsSwitchTile(
+        id = "mediaWifi", name = "Media on Wi-Fi", title = "Media on Wi-Fi only", icon = SettingsIcons.Wifi,
+        summary = "On mobile data, media waits for a tap",
+        checked = settings.mediaOnWifiOnly, onChange = viewModel::setMediaOnWifiOnly
+    ),
+    SettingsSwitchTile(
+        id = "autoplay", name = "Autoplay", title = "Play videos automatically", icon = MtgaIcons.Play,
+        summary = "Silently, as you scroll",
+        checked = settings.autoplayVideos, onChange = viewModel::setAutoplayVideos
+    ),
+    SettingsSwitchTile(
+        id = "muted", name = "Start muted", title = "Start videos muted", icon = MtgaIcons.VolumeOff,
+        summary = "Sound off until you tap the speaker",
+        checked = settings.startMuted, onChange = viewModel::setStartMuted
+    )
+)
+
+private fun sourceTiles(settings: com.mtga.app.data.settings.Settings, viewModel: SettingsViewModel) =
+    SOURCE_OPTIONS.map { option ->
+        SettingsSwitchTile(
+            id = "source:${option.title}", name = option.title, title = option.title, icon = SettingsIcons.Dns,
+            summary = option.summary,
+            checked = option.isOn(settings), onChange = { viewModel.setSource(option, it) }
+        )
+    }
+
+private fun readingTiles(settings: com.mtga.app.data.settings.Settings, viewModel: SettingsViewModel) = listOf(
+    SettingsSwitchTile(
+        id = "nitter", name = "Share as Nitter", title = "Share links as Nitter", icon = MtgaIcons.Share,
+        summary = "Links that open without X",
+        checked = settings.shareAsNitter, onChange = viewModel::setShareAsNitter
+    ),
+    SettingsSwitchTile(
+        id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = MtgaIcons.Bookmark,
+        summary = "Home opens where you left it",
+        checked = settings.keepPlace, onChange = viewModel::setKeepPlace
+    )
+)
+
 private val KEEP_DAYS = listOf(7, 30, 90, 365, 0)
 
 private fun keepLabel(days: Int): String = when (days) {
@@ -138,14 +199,12 @@ private fun keepLabel(days: Int): String = when (days) {
  * Sections, switches, actions and the page are laid out as there; MTGA's Settings is a tab of the dock,
  * so the header has no back button.
  *
- * The top row folds away going down and returns going up (the user, 2026-11-21), Material 3's
- * enterAlwaysScrollBehavior (EnterAlwaysScrollBehavior,
- * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt),
- * called as it is: its nestedScrollConnection on a Box around the frame, its state.heightOffset read
- * in the row's offset lambda, so no frame recomposes. The content's padding stays the header's
- * resting height.
+ * The title pinned, the list fading under it, a switch tile toggled by a tap or a long press, a setting whose
+ * parent is off left out, the version and Thanks as plain text after About's tiles (requests.md point 70), as
+ * Frontr's Settings: https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/settings/SettingsScreen.kt#SettingsScreen
+ * not ported: sectionTiles (MTGA's About has no switch, so switches then actions is already Frontr's order)
+ * not ported: Frontr's "self" tile, redditLinksEnabled, setup's leftText (Reddit only or not in MTGA's Settings yet)
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onOpenDiagnostics: () -> Unit,
@@ -163,7 +222,6 @@ fun SettingsScreen(
     val offlineCount by viewModel.offlineCount.collectAsState()
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val statusTop = WindowInsets.statusBars.getTop(LocalDensity.current)
 
     // Changed in system settings, so read again each time the screen returns.
     var xLinksOn by remember { mutableStateOf(xLinksEnabled(context)) }
@@ -172,8 +230,6 @@ fun SettingsScreen(
         onPauseOrDispose { }
     }
     var dialog by rememberSaveable { mutableStateOf(OpenDialog.NONE) }
-    // The tile whose long press is open (its id), "" when none.
-    var tileId by rememberSaveable { mutableStateOf("") }
     var sectionId by rememberSaveable { mutableStateOf(APPEARANCE.id) }
     val section = SECTIONS.first { it.id == sectionId }
     // On a phone every section starts folded; the one open stays open across a turn of the screen.
@@ -183,15 +239,7 @@ fun SettingsScreen(
     // list on a phone, the chosen section's page on a wide window (it starts at the top again for each section).
     val compactScroll = rememberScrollState()
     val detailScroll = rememberSaveable(sectionId, saver = ScrollState.Saver) { ScrollState(0) }
-    // Whether the window is wide, written by the BoxWithConstraints below, so a drag reads the scroll state
-    // FloatingFrame really scrolls (pageCanScroll): a page that fits does not fold the top row.
-    var wideWindow by remember { mutableStateOf(false) }
-    // It returns only at the page's top, never over what is read (requests.md point 64):
-    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
-    // not ported: exitUntilCollapsedScrollBehavior (Material 3's TopAppBarDefaults function is called as it is)
-    val topBarScroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(
-        canScroll = { pageCanScroll(if (wideWindow) detailScroll else compactScroll) }
-    )
+    // not ported: topBarScroll (exitUntilCollapsedScrollBehavior, point 70: the title stays, as Frontr's point 50)
 
     LaunchedEffect(Unit) { viewModel.measureStorage() }
 
@@ -275,76 +323,14 @@ fun SettingsScreen(
     val mediaSize = offlineBytes?.let { "${pluralStringResource(R.plurals.files, offlineCount, offlineCount)}, ${Formatter.formatShortFileSize(context, it)}" }
 
     val tiles: Map<SettingsSection, List<SettingsSwitchTile>> = mapOf(
-        APPEARANCE to listOf(
-            SettingsSwitchTile(
-                id = "black", name = "Pure black", title = "Pure black", icon = SettingsIcons.Night,
-                summary = "Deeper blacks in dark mode. Easier on the battery with OLED screens.",
-                checked = settings.pureBlack, enabled = settings.themeMode != ThemeMode.LIGHT,
-                onChange = viewModel::setPureBlack
-            ),
-            SettingsSwitchTile(
-                id = "glass", name = "Glass effects", title = "Glass effects", icon = SettingsIcons.AutoAwesome,
-                summary = "Zones and floating buttons in liquid glass, over a soft light in your wallpaper's colours.",
-                checked = settings.glass, onChange = viewModel::setGlass
-            ),
-            SettingsSwitchTile(
-                id = "counts", name = "Counts", title = "Show counts", icon = MtgaIcons.Heart,
-                summary = "Replies, reposts, likes and views under each post.",
-                checked = settings.showCounts, onChange = viewModel::setShowCounts
-            ),
-            SettingsSwitchTile(
-                id = "compact", name = "Compact posts", title = "Compact posts", icon = SettingsIcons.GridView,
-                summary = "Tighter spacing, smaller avatars and shorter pictures. More posts on screen.",
-                checked = settings.compactPosts, onChange = viewModel::setCompactPosts
-            ),
-            SettingsSwitchTile(
-                id = "square", name = "Square avatars", title = "Square avatars", icon = MtgaIcons.Person,
-                summary = "Rounded squares instead of circles.",
-                checked = settings.squareAvatars, onChange = viewModel::setSquareAvatars
-            )
-        ),
-        MEDIA to listOf(
-            SettingsSwitchTile(
-                id = "mediaWifi", name = "Media on Wi-Fi", title = "Media on Wi-Fi only", icon = SettingsIcons.Wifi,
-                summary = "On mobile data, pictures and videos wait for a tap. Avatars still load.",
-                checked = settings.mediaOnWifiOnly, onChange = viewModel::setMediaOnWifiOnly
-            ),
-            SettingsSwitchTile(
-                id = "autoplay", name = "Autoplay", title = "Play videos automatically", icon = MtgaIcons.Play,
-                summary = "Videos and GIFs play silently in the list as you scroll, and start " +
-                    "when opened. Never on mobile data while Wi-Fi only is on.",
-                checked = settings.autoplayVideos, onChange = viewModel::setAutoplayVideos
-            ),
-            SettingsSwitchTile(
-                id = "muted", name = "Start muted", title = "Start videos muted", icon = MtgaIcons.VolumeOff,
-                summary = "Sound stays off until you tap the speaker.",
-                checked = settings.startMuted, onChange = viewModel::setStartMuted
-            )
-        ),
-        SOURCES to SOURCE_OPTIONS.map { option ->
-            SettingsSwitchTile(
-                id = "source:${option.title}", name = option.title, title = option.title, icon = SettingsIcons.Dns,
-                summary = option.summary,
-                checked = option.isOn(settings), onChange = { viewModel.setSource(option, it) }
-            )
-        },
-        READING to listOf(
-            SettingsSwitchTile(
-                id = "nitter", name = "Share as Nitter", title = "Share links as Nitter", icon = MtgaIcons.Share,
-                summary = "Share and Copy link use your first enabled server instead of x.com, " +
-                    "so the link opens without X. \"Open on X\" still opens X.",
-                checked = settings.shareAsNitter, onChange = viewModel::setShareAsNitter
-            ),
-            SettingsSwitchTile(
-                id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = MtgaIcons.Bookmark,
-                summary = "Home opens where you left it.",
-                checked = settings.keepPlace, onChange = viewModel::setKeepPlace
-            )
-        ),
+        APPEARANCE to appearanceTiles(settings, viewModel),
+        MEDIA to mediaTiles(settings, viewModel),
+        SOURCES to sourceTiles(settings, viewModel),
+        READING to readingTiles(settings, viewModel),
         BACKGROUND to listOf(
             SettingsSwitchTile(
                 id = "sync", name = "New posts", title = "Check for new posts", icon = MtgaIcons.Refresh,
-                summary = "Keeps Home up to date and saves new posts, even when the app is closed.",
+                summary = "Even when the app is closed",
                 checked = settings.backgroundSync,
                 onChange = { enabled ->
                     viewModel.setBackgroundSync(enabled)
@@ -355,17 +341,16 @@ fun SettingsScreen(
             ),
             SettingsSwitchTile(
                 id = "syncWifi", name = "Wi-Fi only", title = "Wi-Fi only", icon = SettingsIcons.Wifi,
-                summary = "Uses no mobile data for background checks.",
+                summary = if (!settings.backgroundSync) "Needs Check for new posts" else "No mobile data for background checks",
                 checked = settings.syncOnWifiOnly, enabled = settings.backgroundSync,
                 onChange = viewModel::setWifiOnly
             ),
             SettingsSwitchTile(
                 id = "notify", name = "Notify", title = "Notify about new posts", icon = MtgaIcons.Bell,
                 summary = when {
-                    !settings.backgroundSync -> "Needs \"Check for new posts\"."
-                    settings.notifyNewPosts && !notificationsAllowed ->
-                        "Blocked in Android settings. Tap to allow."
-                    else -> "A notification for each new post Home would show, grouped, one sound per check."
+                    !settings.backgroundSync -> "Needs Check for new posts"
+                    settings.notifyNewPosts && !notificationsAllowed -> "Blocked by Android"
+                    else -> "Grouped, one sound per check"
                 },
                 // Shown off while Android blocks it, so a tap then means
                 // "make it work" and leads to the permission or Android's page.
@@ -386,7 +371,7 @@ fun SettingsScreen(
             SettingsActionTile(
                 id = "textSize", name = "Text size", title = "Text size", icon = SettingsIcons.FormatSize,
                 value = textScaleLabel(settings.textScale),
-                summary = textScaleLabel(settings.textScale) + ", on top of Android's font size",
+                summary = textScaleLabel(settings.textScale),
                 onClick = { dialog = OpenDialog.TEXT_SIZE }
             )
         ),
@@ -411,77 +396,70 @@ fun SettingsScreen(
             SettingsActionTile(
                 id = "xLinks", name = "X links", title = "Open X links in MTGA", icon = SettingsIcons.Link,
                 value = if (xLinksOn) "On" else "Off",
-                summary = if (xLinksOn) {
-                    "On. x.com and twitter.com links open here."
-                } else {
-                    "Off. Turn on \"Open supported links\" and add the x.com and " +
-                        "twitter.com links. Sharing a link to MTGA works either way."
-                },
+                summary = if (xLinksOn) "x.com links open here" else "Turn on Open supported links",
                 onClick = { openLinkSettings(context) }
             ),
             SettingsActionTile(
                 id = "mutedWords", name = "Muted words", title = "Muted words", icon = MtgaIcons.VisibilityOff,
-                value = mutedLabel, summary = "Posts holding a muted word are folded in the lists.",
+                value = mutedLabel, summary = mutedLabel,
                 onClick = { dialog = OpenDialog.MUTED_WORDS }
             )
         ),
-        BACKGROUND to listOf(
+        // Shown only while Check for new posts is on, as the kit hides the switch tiles that depend on it (androidx
+        // Preference's setVisible, iOS's Settings), Frontr's Frequency tile:
+        // https://github.com/androidx/androidx/blob/androidx-main/preference/preference/src/main/java/androidx/preference/Preference.java#setVisible
+        BACKGROUND to listOfNotNull(
             SettingsActionTile(
                 id = "frequency", name = "Frequency", title = "Frequency", icon = SettingsIcons.Timer,
                 value = intervalLabel(settings.syncIntervalMinutes),
-                summary = if (settings.backgroundSync) {
-                    "Checks run " + intervalLabel(settings.syncIntervalMinutes).replaceFirstChar { it.lowercase() } + "."
-                } else {
-                    "Needs \"Check for new posts\"."
-                },
-                // Depends on the switch above: a tap then only explains.
-                onClick = if (settings.backgroundSync) ({ dialog = OpenDialog.FREQUENCY }) else ({ tileId = "frequency" })
-            )
+                summary = "Checks run " + intervalLabel(settings.syncIntervalMinutes).replaceFirstChar { it.lowercase() },
+                onClick = { dialog = OpenDialog.FREQUENCY }
+            ).takeIf { settings.backgroundSync }
         ),
         STORAGE to listOf(
             SettingsActionTile(
                 id = "keep", name = "Keep posts", title = "Keep posts", icon = SettingsIcons.Timer,
                 value = keepLabel(settings.keepPostsDays),
-                summary = keepLabel(settings.keepPostsDays) + ". Saved media follows the same limit.",
+                summary = keepLabel(settings.keepPostsDays),
                 onClick = { dialog = OpenDialog.KEEP }
             ),
             SettingsActionTile(
                 id = "savedPosts", name = "Saved posts", title = "Saved posts", icon = MtgaIcons.Delete,
-                value = storageSize ?: measuring, summary = storageSize?.let { "$it. Tap to delete." } ?: measuring,
+                value = storageSize ?: measuring, summary = storageSize ?: measuring,
                 onClick = { dialog = OpenDialog.CLEAR }
             ),
             SettingsActionTile(
                 id = "savedMedia", name = "Saved media", title = "Saved media", icon = MtgaIcons.Download,
-                value = mediaSize ?: measuring, summary = mediaSize?.let { "$it. Tap to browse and delete." } ?: measuring,
+                value = mediaSize ?: measuring, summary = mediaSize ?: measuring,
                 onClick = onOpenSavedMedia
             ),
             SettingsActionTile(
                 id = "cache", name = "Cached images", title = "Cached images", icon = SettingsIcons.Image,
-                value = cacheSize ?: measuring, summary = cacheSize?.let { "$it. Tap to delete." } ?: measuring,
+                value = cacheSize ?: measuring, summary = cacheSize ?: measuring,
                 onClick = viewModel::clearImageCache
             )
         ),
         ACCOUNTS_FILE to listOf(
             SettingsActionTile(
                 id = "export", name = "Export", title = "Export accounts", icon = SettingsIcons.Upload,
-                value = "To a file", summary = "Save the accounts you follow to a file. Fritter and Squawker can read it.",
+                value = "To a file", summary = "Accounts and folders, to a file",
                 onClick = { exporter.launch("mtga-accounts.json") }
             ),
             SettingsActionTile(
                 id = "import", name = "Import", title = "Import accounts", icon = MtgaIcons.Download,
-                value = "From a file", summary = "From an MTGA, Fritter or Squawker export, or a text file of handles.",
+                value = "From a file", summary = "An MTGA, Fritter or Squawker export, or handles",
                 onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
             )
         ),
         SUPPORT to listOf(
             SettingsActionTile(
                 id = "connection", name = "Connection check", title = "Connection check", icon = MtgaIcons.Pulse,
-                value = "Servers", summary = "Which servers MTGA reads from answer.",
+                value = "Servers", summary = "Which servers answer",
                 onClick = onOpenDiagnostics
             ),
             SettingsActionTile(
                 id = "log", name = "Activity log", title = "Activity log", icon = SettingsIcons.Code,
-                value = "Open", summary = "What MTGA did lately, to report a problem.",
+                value = "Open", summary = "What MTGA did lately",
                 onClick = onOpenDebugLog
             )
         ),
@@ -501,7 +479,7 @@ fun SettingsScreen(
             ),
             SettingsActionTile(
                 id = "version", name = "MTGA", title = "MTGA ${BuildConfig.VERSION_NAME}", icon = MtgaIcons.Info,
-                value = BuildConfig.VERSION_NAME, summary = "Read public X posts with no account, no tracking and no ads."
+                value = BuildConfig.VERSION_NAME, summary = "No account, no tracking, no ads"
             ),
             SettingsActionTile(
                 id = "source", name = "Source code", title = "Source code", icon = SettingsIcons.Code,
@@ -510,7 +488,7 @@ fun SettingsScreen(
             ),
             SettingsActionTile(
                 id = "thanks", name = "Thanks", title = "Thanks", icon = MtgaIcons.Heart,
-                value = "Nitter", summary = "Made possible by Nitter and the people who run its servers."
+                value = "Nitter", summary = "To Nitter and the people who run its servers"
             )
         )
     )
@@ -519,7 +497,7 @@ fun SettingsScreen(
     val page: @Composable ColumnScope.(SettingsSection) -> Unit = { which ->
         SettingsSectionTitle(which.title)
         val list: List<SettingsTile> = tiles[which].orEmpty() + actions[which].orEmpty()
-        if (list.isNotEmpty()) SettingsTileGrid(list) { tileId = it.id }
+        if (list.isNotEmpty()) SettingsTileGrid(list)
     }
 
     // The window decides: a list and a page side by side from Medium up, as a phone held upright
@@ -527,29 +505,18 @@ fun SettingsScreen(
     // still needs its room when the readable column no longer clears it (see MtgaApp's clearsPill).
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = WidthClass.of(maxWidth) != WidthClass.COMPACT
-        SideEffect { wideWindow = wide }
         val inset = LocalReadableInset.current
         val dockRoom = if (wide && inset >= SideDockClearance) SideDockClearance else 0.dp
         val dockPadding = LocalDockPadding.current
         CompositionLocalProvider(LocalReadableInset provides if (wide) 0.dp else inset) {
-          Box(
-              Modifier.fillMaxSize().padding(start = dockRoom)
-                  .nestedScroll(topBarScroll.nestedScrollConnection)
-          ) {
+          Box(Modifier.fillMaxSize().padding(start = dockRoom)) {
+            // Point 70: the title never moves (no scroll behaviour), the sections fade under it (softEdge).
             FloatingFrame(
                 bottom = 0.dp,
                 scroll = if (wide) detailScroll else compactScroll,
-                // The content runs whole under the window's top while the row folds.
-                softEdge = false,
+                softEdge = true,
                 // "Settings" small and centred on the top line, no large title: the sections start 16 dp under it.
-                top = {
-                    Box(
-                        Modifier
-                            // The row and the status bar's height, so it leaves the window whole.
-                            .onSizeChanged { topBarScroll.state.heightOffsetLimit = -(it.height + statusTop).toFloat() }
-                            .offset { IntOffset(0, topBarScroll.state.heightOffset.roundToInt()) }
-                    ) { FloatingTop("Settings") }
-                }
+                top = { FloatingTop("Settings") }
             ) { padding ->
                 if (wide) {
                     SettingsListDetail(
@@ -574,7 +541,7 @@ fun SettingsScreen(
                         Spacer(Modifier.height(16.dp))
                         SettingsFoldedSections(SECTIONS, open = openSection, onOpen = { openId = it?.id.orEmpty() }) { which ->
                             val list: List<SettingsTile> = tiles[which].orEmpty() + actions[which].orEmpty()
-                            if (list.isNotEmpty()) SettingsTileGrid(list) { tileId = it.id }
+                            if (list.isNotEmpty()) SettingsTileGrid(list)
                         }
                         Spacer(Modifier.height(24.dp))
                         // The floating dock covers the bottom: the last section stays above it.
@@ -584,10 +551,6 @@ fun SettingsScreen(
             }
           }
         }
-    }
-
-    (tiles.values.flatten() + actions.values.flatten()).firstOrNull { it.id == tileId }?.let { tile ->
-        SettingsTileDialogs(tile, onDismiss = { tileId = "" })
     }
 
     when (dialog) {
@@ -654,10 +617,8 @@ fun SettingsScreen(
         )
         OpenDialog.CLEAR -> ZoneAlertDialog(
             onDismissRequest = { dialog = OpenDialog.NONE },
+            // The title alone, as Frontr's Clear saved posts dialog.
             title = { Text("Clear saved posts?") },
-            text = {
-                Text("Posts saved on this phone will be deleted. They load again the next time you open an account.")
-            },
             confirmButton = {
                 BoldButton(filled = true, onClick = {
                     viewModel.clearSavedPosts()

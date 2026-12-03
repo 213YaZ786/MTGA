@@ -151,6 +151,13 @@ class HomeTopDraftScreenshotTest : ScreenshotBase() {
     }
 
     // The pill's menu open over the screen: All and the folders, then Liked and Archived (TimelineScreen's feedPill).
+    // Home with posts, "Glass effects" off: stock Material 3 (Suite U19); draft with ScreenshotBase's plain, as Frontr's
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/HomeTopDraftScreenshotTest.kt#homeA2Plain
+    @Test
+    fun draftPlain() = capture("home_top_draft", plain = true) {
+        Screen { Banner(onFeedPill = {}) }
+    }
+
     @Test
     fun menu() = capture("home_top_menu_draft") {
         var anchor by remember { mutableStateOf(IntOffset.Zero) }

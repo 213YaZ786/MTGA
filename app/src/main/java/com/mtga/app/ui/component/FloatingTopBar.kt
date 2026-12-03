@@ -68,7 +68,7 @@ fun BarTitle(text: String, modifier: Modifier = Modifier) {
         style = style.copy(color = LocalContentColor.current, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold),
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp)
+        autoSize = TextAutoSize.StepBased(minFontSize = ReadableMinSize, maxFontSize = style.fontSize, stepSize = 0.5.sp)
     )
 }
 

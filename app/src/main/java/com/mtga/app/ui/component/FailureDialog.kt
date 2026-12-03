@@ -18,11 +18,12 @@ import androidx.compose.ui.unit.dp
 import com.mtga.app.core.common.AppError
 
 /**
- * One message, centred over the screen blurred behind it, naming where the trouble comes from. No
- * profile is listed: with many follows a list helps nobody, and nothing can be done per profile.
+ * One message, centred over the screen blurred behind it, naming where the trouble comes from, then the count alone. No
+ * account is listed: with many follows a list helps nobody, and nothing can be done per account.
  * The dialog is ZoneAlertDialog's (Material's BasicAlertDialog, `onDismissRequest`, `content`:
  * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AlertDialog.kt#BasicAlertDialog ),
- * its pane in the post card's shape ([shape], the app's own). [site] is the network the app reads, named in the titles.
+ * its pane in the post card's shape ([shape], the app's own). [site] is the network the app reads, named in the titles;
+ * [item] and [items] what the app follows (profile, subreddit), named in the count and the titles.
  * not ported: BasicAlertDialog (ZoneAlertDialog, the glass kit's dialog, is used as it is)
  * not ported: AlertDialogContent (ZoneAlertDialog lays the icon, title, text and buttons out; only its slots are filled here)
  */
@@ -34,15 +35,19 @@ fun FailureDialog(
     site: String,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
-    shape: Shape = MaterialTheme.shapes.extraLarge
+    shape: Shape = MaterialTheme.shapes.extraLarge,
+    item: String = "profile",
+    items: String = "profiles"
 ) {
-    val (title, text) = failureMessage(failed, followed, site) ?: (SILENT_DOWNLOADS_TITLE to SILENT_DOWNLOADS_TEXT)
+    val (title, text) = failureMessage(failed, followed, site, item, items) ?: (SILENT_DOWNLOADS_TITLE to SILENT_DOWNLOADS_TEXT)
+    val silent = silentDownloads && failed.isNotEmpty()
     ZoneAlertDialog(
         onDismissRequest = onDismiss,
         shape = shape,
         icon = if (failed.isEmpty()) null else ({ FailureIcon() }),
         title = { Text(title) },
-        text = { FailureContent(text, silentDownloads && failed.isNotEmpty()) },
+        // FeedgenErrorMessage's empty msg (KnownError.Device): no text slot, as AlertDialogContent leaves out a null text.
+        text = if (text.isEmpty() && !silent) null else ({ FailureContent(text, silent) }),
         confirmButton = {
             if (failed.isEmpty()) {
                 QuietButton(onClick = onDismiss) { Text("Close") }
@@ -68,7 +73,8 @@ private fun FailureIcon() {
     )
 }
 
-// The text slot of Material's AlertDialog (`text`, `textContentColor`; ZoneAlertContent centres it):
+// The text slot of Material's AlertDialog (`text`, `textContentColor`; ZoneAlertContent centres it). Under a failure,
+// the hidden progress keeps its own title line (titleSmall) above its text:
 // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AlertDialog.kt#AlertDialogContent
 @Composable
 private fun FailureContent(text: String, silentDownloads: Boolean) {
@@ -76,16 +82,18 @@ private fun FailureContent(text: String, silentDownloads: Boolean) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(text)
-        if (silentDownloads) Text(SILENT_DOWNLOADS_TEXT)
+        if (text.isNotEmpty()) Text(text)
+        if (silentDownloads) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(SILENT_DOWNLOADS_TITLE, style = MaterialTheme.typography.titleSmall)
+                Text(SILENT_DOWNLOADS_TEXT)
+            }
+        }
     }
 }
 
-internal const val SILENT_DOWNLOADS_TITLE = "Downloads have no progress bar"
-internal const val SILENT_DOWNLOADS_TEXT =
-    "Media is being saved for offline reading, but Android is not letting " +
-        "MTGA show the progress. The files still arrive. Allow " +
-        "notifications for MTGA in Android to see how far they are."
+internal const val SILENT_DOWNLOADS_TITLE = "Download progress is hidden"
+internal const val SILENT_DOWNLOADS_TEXT = "Allow notifications to see it"
 
 // Bluesky's PostFeedErrorMessage reads an error, picks a KnownError, then maps each KnownError to
 // its message: https://github.com/bluesky-social/social-app/blob/main/src/view/com/posts/PostFeedErrorMessage.tsx#detectKnownError
@@ -123,45 +131,43 @@ internal fun detectKnownError(error: AppError?): KnownError? {
 }
 
 // The KnownError to message map of FeedgenErrorMessage (`msg`, one message per KnownError, indexed by
-// the knownError), here a title and a text; [rawError] is the sentence counting the profiles, [site] the network named:
+// the knownError), here a title and a text; [rawError] is the count alone, [site] the network named, [items] what is
+// followed. Device's text is empty, as FeedgenErrorMessage's Unknown and Block are: offline, no count is news.
 // https://github.com/bluesky-social/social-app/blob/main/src/view/com/posts/PostFeedErrorMessage.tsx#detectKnownError
-internal fun FeedgenErrorMessage(knownError: KnownError, rawError: String, site: String): Pair<String, String> {
+internal fun FeedgenErrorMessage(knownError: KnownError, rawError: String, site: String, items: String): Pair<String, String> {
     val msg = mapOf(
-        KnownError.Device to ("You are offline" to
-            "Saved posts stay readable. New ones load when you are back online."),
-        KnownError.Network to ("Your connection does not reach $site" to
-            "$rawError Their saved posts stay readable."),
-        KnownError.Host to ("$site is holding back guests" to
-            "$rawError Their saved posts stay readable. Try again in a few minutes."),
-        KnownError.Upstream to ("Some profiles are not public" to
-            "$rawError Their saved posts stay readable."),
-        KnownError.App to ("MTGA could not read some pages" to
-            "$rawError Their saved posts stay readable.")
+        KnownError.Device to ("You are offline" to ""),
+        KnownError.Network to ("Your connection does not reach $site" to rawError),
+        KnownError.Host to ("$site is blocking guests" to rawError),
+        KnownError.Upstream to ("Some $items are not public" to rawError),
+        KnownError.App to ("MTGA could not read some pages" to rawError)
     )[knownError]
     return msg!!
 }
 
 // PostFeedErrorMessage's detectKnownError over every error, the knownError shared by most winning,
-// then its msg ([feedDesc] is how many profiles are followed):
+// then its msg ([feedDesc] is how many [items] are followed; the count one line, no period):
 // https://github.com/bluesky-social/social-app/blob/main/src/view/com/posts/PostFeedErrorMessage.tsx#detectKnownError
-internal fun failureMessage(error: List<AppError>, feedDesc: Int, site: String): Pair<String, String>? {
+internal fun failureMessage(
+    error: List<AppError>,
+    feedDesc: Int,
+    site: String,
+    item: String = "profile",
+    items: String = "profiles"
+): Pair<String, String>? {
     val knownError = KnownError.entries.maxByOrNull { kind -> error.count { detectKnownError(it) == kind } }
     if (error.isEmpty() || knownError == null) {
         return null
     }
-    val msg = if (knownError == KnownError.Upstream) {
-        if (error.size == 1) "shows nothing to a guest." else "show nothing to a guest."
-    } else {
-        if (error.size == 1) "was not updated." else "were not updated."
-    }
+    val msg = "not updated"
     val rawError = if (feedDesc >= error.size) {
-        "${error.size} of $feedDesc profiles $msg"
+        "${error.size} of $feedDesc $items $msg"
     } else if (error.size == 1) {
-        "1 profile $msg"
+        "1 $item $msg"
     } else {
-        "${error.size} profiles $msg"
+        "${error.size} $items $msg"
     }
-    return FeedgenErrorMessage(knownError, rawError, site)
+    return FeedgenErrorMessage(knownError, rawError, site, items)
 }
 
 // The failure mark. A triangle reads as "attention" at 22 dp, a circle does not. Material Symbols Rounded, fill 1

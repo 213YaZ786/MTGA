@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * A search field of glass, as every zone of the app: the pane bends the
- * light behind it and catches it on its rim, the field inside stays clear.
+ * light behind it inside its shape, no rim, the field inside stays clear.
  */
 @Composable
 fun GlassSearchField(

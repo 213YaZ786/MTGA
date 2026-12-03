@@ -69,7 +69,6 @@ import com.mtga.app.ui.component.GlassMenu
 import com.mtga.app.ui.component.LoadingMark
 import com.mtga.app.ui.component.SelectableDropdownMenuItem
 import com.mtga.app.ui.component.SetupTile
-import com.mtga.app.ui.component.SetupTileDialog
 import com.mtga.app.ui.component.SetupTileGrid
 import com.mtga.app.ui.component.rememberHaptics
 import com.mtga.app.ui.icon.MtgaIcons
@@ -222,7 +221,7 @@ fun rememberSetupTiles(onFinish: (openAccounts: Boolean) -> Unit): List<SetupTil
                 blocked && mediaRefused -> "Saved, no progress bar"
                 else -> "Images and videos"
             },
-            summary = "Images and videos you save go to the Pictures and Movies folders. Tap to choose.",
+            summary = "Saved to Pictures and Movies",
             done = true, required = false,
             // Saving shows its progress as a notification: refused, the tap opens Android's notification page.
             error = chosen != AutoDownload.OFF && blocked && mediaRefused,
@@ -262,7 +261,7 @@ fun rememberSetupTiles(onFinish: (openAccounts: Boolean) -> Unit): List<SetupTil
         SetupTile(
             id = "refresh", name = "Refresh at launch", title = "Refresh at launch", icon = SettingsIcons.Timer,
             state = refresh.launchRefresh.tile,
-            summary = "When the app opens, a feed is read again once its last read is older than this. Tap to choose.",
+            summary = "Feeds older than this are read again",
             done = true, required = false,
             onClick = { choosing = "refresh" },
             menu = {
@@ -285,10 +284,9 @@ fun rememberSetupTiles(onFinish: (openAccounts: Boolean) -> Unit): List<SetupTil
                 else -> "Off"
             },
             summary = when {
-                notifyRefused && blocked -> "Android blocks this app's notifications. Tap to open its notification page."
-                notify && !exempt -> "Android may hold the checks back while the app is closed. Tap to allow it."
-                notify -> "New posts of the accounts you follow. Tap to turn off."
-                else -> "New posts of the accounts you follow. Tap to turn on."
+                notifyRefused && blocked -> "Blocked by Android"
+                notify && !exempt -> "Android may hold the checks back"
+                else -> "Checks in the background, uses battery"
             },
             done = notify && exempt, required = false,
             error = notifyRefused && blocked,
@@ -303,8 +301,7 @@ fun rememberSetupTiles(onFinish: (openAccounts: Boolean) -> Unit): List<SetupTil
         SetupTile(
             id = "links", name = "X links", title = "X links", icon = SettingsIcons.Link,
             state = if (xLinksOn) "On" else "Off",
-            summary = "x.com and twitter.com links tapped anywhere open in MTGA once Android's \"Open supported links\" " +
-                "is on for it. Tap to open that page.",
+            summary = "Open x.com links in MTGA",
             done = xLinksOn, required = false,
             onClick = { openLinkSettings(context) }
         )
@@ -313,8 +310,7 @@ fun rememberSetupTiles(onFinish: (openAccounts: Boolean) -> Unit): List<SetupTil
         SetupTile(
             id = "update", name = "Updates", title = "Updates", icon = SettingsIcons.Update,
             state = if (installsAllowed) "Allowed" else "Installs not allowed",
-            summary = if (installsAllowed) "Android lets MTGA install its updates. Tap to open its install page."
-            else "Android does not let MTGA install updates. Tap to open its install page.",
+            summary = if (installsAllowed) "Android lets MTGA install its updates" else "Android does not let MTGA install updates",
             done = installsAllowed, required = false, error = !installsAllowed,
             onClick = { Updates.allowInstalls(context) }
         )
@@ -340,9 +336,7 @@ private fun SourceChoices(settings: SettingsStore, open: Boolean, onOpen: () -> 
         SetupTile(
             id = "sources", name = "Sources", title = "Sources", icon = SettingsIcons.Dns,
             state = "$on of ${SOURCE_OPTIONS.size}",
-            summary = "Where posts are read from. All of them together find the most posts; each one sees your address, " +
-                "and X sees it when its source is on. Tap to tick or untick them. At least one stays on. " +
-                "Changeable in Settings.\n\n" + SOURCE_OPTIONS.joinToString("\n") { it.title + ": " + it.summary },
+            summary = "Where posts are read from",
             done = on > 0, required = false,
             onClick = onOpen,
             menu = {
@@ -385,14 +379,10 @@ fun WelcomeScreen(
     val settings: SettingsStore = koinInject()
     val reopened = remember { settings.current.welcomeSeen }
     val steps = rememberSetupTiles(onFinish)
-    // The tile whose long press is open (its id), "" when none.
-    var explained by rememberSaveable { mutableStateOf("") }
 
-    WelcomeContent(steps, reopened, onStart) { explained = it.id }
-
-    steps.firstOrNull { it.id == explained }?.let { tile ->
-        SetupTileDialog(tile, onDismiss = { explained = "" })
-    }
+    // A tile's long press does its tap (the kit's SetupTiles), no pane of text, as Frontr's guide:
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/welcome/WelcomeScreen.kt#WelcomeScreen
+    WelcomeContent(steps, reopened, onStart)
 }
 
 /**
@@ -407,7 +397,7 @@ fun WelcomeScreen(
  * app's title and SetupTileGrid take their place), the pinned footer (Start ends the block, as the approved picture).
  */
 @Composable
-internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: (origin: Offset) -> Unit, onExplain: (SetupTile) -> Unit = {}) {
+internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: (origin: Offset) -> Unit) {
     val steps = tiles
     // WhatsNewView's body: the scrolling content is a block centred in the window when shorter than it (the viewport is
     // the minimum height of the block). Drawn over the whole window, so it keeps clear of the system bars itself.
@@ -437,7 +427,7 @@ internal fun WelcomeContent(tiles: List<SetupTile>, reopened: Boolean, onStart: 
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(Modifier.height(24.dp))
-                SetupTileGrid(steps, onExplain)
+                SetupTileGrid(steps)
                 Spacer(Modifier.height(40.dp))
                 StartCookie(description = if (reopened) "Done" else "Start", onClick = onStart)
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))

@@ -138,7 +138,7 @@ class SettingsTopDraftScreenshotTest : ScreenshotBase() {
                                 detailScroll = detailScroll,
                                 detail = {
                                     SettingsSectionTitle(appearance.title)
-                                    SettingsTileGrid(tiles) {}
+                                    SettingsTileGrid(tiles)
                                 }
                             )
                         } else {

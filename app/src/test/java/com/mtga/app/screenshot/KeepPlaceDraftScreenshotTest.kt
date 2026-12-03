@@ -38,7 +38,6 @@ import com.mtga.app.ui.component.ScrollUpButton
 import com.mtga.app.ui.component.SettingsSectionTitle
 import com.mtga.app.ui.component.SettingsSwitchTile
 import com.mtga.app.ui.component.SettingsTileGrid
-import com.mtga.app.ui.component.boldBorder
 import com.mtga.app.ui.glass.LocalGlass
 import com.mtga.app.ui.glass.LocalGlassBackdrop
 import com.mtga.app.ui.glass.glassFloating
@@ -195,7 +194,7 @@ class KeepPlaceDraftScreenshotTest : ScreenshotBase() {
         )
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = LocalReadableInset.current)) {
             SettingsSectionTitle("Reading")
-            SettingsTileGrid(tiles) {}
+            SettingsTileGrid(tiles)
         }
     }
 }

@@ -1,5 +1,24 @@
 package com.mtga.app.screenshot
 
+import androidx.activity.compose.setContent
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.key
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performSemanticsAction
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import com.mtga.app.data.mute.MutedWordStore
+import com.mtga.app.navigation.ReadableScroll
+import com.mtga.app.ui.component.MutedWordsDialog
+import com.mtga.app.ui.glass.glassGround
+import com.mtga.app.ui.glass.rememberGlassLook
+import com.mtga.app.ui.theme.MtgaTheme
+import org.robolectric.RuntimeEnvironment
+import java.io.File
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,7 +113,7 @@ import org.robolectric.annotation.GraphicsMode
  * "exclude following" toggle, the pending state, MutedWordsDialog and its control, MutedWordRow's renew menu and its
  * confirmation prompt, the expired state, TargetToggle (muted words here are one list, no targets)
  */
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalRoborazziApi::class)
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = android.app.Application::class, sdk = [36])
@@ -154,18 +173,43 @@ class MutedWordsDraftScreenshotTest : ScreenshotBase() {
     fun postEdge() = captureEdge("muted_post_draft") { Feed() }
 
     @Test
-    fun dialog() = capture("muted_words_dialog_draft") { Dialog(words) }
+    fun dialog() = capture("muted_words_dialog_draft", window = true) { Dialog(words) }
+
+    // The dialog's window sized as a phone sizes it, as Yid's DialogRestTest does. Robolectric's window session gives a
+    // WRAP_CONTENT dialog the whole display unless robolectric.windowManager.useRequestedSize is set
+    // (ShadowWindowManagerGlobal's configureWindowFrames): every traversal then measured the dialog at 320 dp and again
+    // at the display's width, the field's label wrapped at one and not the other, and the screen never idled at 200 %.
+    // With the phone's sizing the clock runs again and Compose's own waitForIdle returns.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-test/src/commonMain/kotlin/androidx/compose/ui/test/ComposeUiTest.kt#waitForIdle
+    // not ported: setContent, runOnUiThread, runWithoutImplicitWait, awaitIdle, waitUntil, waitUntilNodeCount,
+    // waitUntilAtLeastOneExists, waitUntilExactlyOneExists, waitUntilDoesNotExist, registerIdlingResource,
+    // unregisterIdlingResource, runComposeUiTest (the compose rule gives them as they are)
+    @Before
+    fun useRequestedSize() {
+        System.setProperty(USE_REQUESTED_SIZE, "true")
+    }
+
+    @After
+    fun dropRequestedSize() {
+        System.clearProperty(USE_REQUESTED_SIZE)
+    }
 
     @Test
-    fun dialogEdge() = captureEdge("muted_words_dialog_draft") { Dialog(words) }
+    fun dialogEdge() = captureEdgeWindow("muted_words_dialog_draft") { Dialog(words) }
 
-    // The duration menu open, from MutedWordsInner's durations
+    // The duration menu open, from MutedWordsInner's durations, through a tap on the dialog's own pill
     // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/dialogs/MutedWords.tsx#MutedWordsInner
+    // The menu's popup is a window of its own: left open at the test's end it kept laying out under the next test, which
+    // never idled. The screen is emptied after the pictures, so the dialog and its popup leave with their composition.
     @Test
-    fun duration() = capture("muted_words_duration_draft") { Dialog(words, menuOpen = true) }
+    fun duration() {
+        capture("muted_words_duration_draft", interact = ::openDuration, window = true) { Dialog(words) }
+        compose.activity.setContent { }
+        compose.waitForIdle()
+    }
 
     @Test
-    fun dialogEmpty() = capture("muted_words_dialog_empty_draft") { Dialog(emptyList()) }
+    fun dialogEmpty() = capture("muted_words_dialog_empty_draft", window = true) { Dialog(emptyList()) }
 
     @Test
     fun tile() = capture("muted_words_tile_draft") { Reading() }
@@ -193,59 +237,99 @@ class MutedWordsDraftScreenshotTest : ScreenshotBase() {
         }
     }
 
-    // MutedWordsInner as a dialog: DialogPane with ZoneAlertContent's layout (NameFieldDraftScreenshotTest#Frame).
+    // The app's own dialog, the reader kit's MutedWordsDialog as SettingsScreen opens it (requests.md point 71: the real
+    // composable, no copy), over a store of its own holding [list] in the order they were added (the dialog shows the
+    // newest first).
     @Composable
-    private fun Dialog(list: List<MutedWord>, menuOpen: Boolean = false) {
-        var anchor by remember { mutableStateOf(IntOffset.Zero) }
-        MenuOverScreen(open = menuOpen, anchor = anchor, screen = { DialogScreen(list) { anchor = it } }) {
-            DropdownMenuGroup(index = 0, count = 1) {
-                listOf("Forever", "24 hours", "7 days", "30 days").forEach {
-                    SelectableDropdownMenuItem(selected = it == "Forever", onClick = {}, text = it)
+    private fun Dialog(list: List<MutedWord>) {
+        // The context of the composition, not compose.activity: reaching the activity from inside a composition runs a
+        // layout pass in the middle of one.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val store = remember(list) {
+            val dir = File(context.filesDir,"muted-draft-${list.size}").apply { deleteRecursively(); mkdirs() }
+            MutedWordStore(dir).apply { list.asReversed().forEach { addMutedWord(it.value, it.expiresAt) } }
+        }
+        MutedWordsDialog(store = store, timerIcon = SettingsIcons.Timer, onDismiss = {})
+    }
+
+    // The duration pill, through its own OnClick action (the rows' "Forever" text is no button), as Compose's testing
+    // guide acts on a node found by its text:
+    // https://developer.android.com/develop/ui/compose/testing/interactions
+    private fun openDuration() {
+        compose.onNode(hasText("Forever") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    // ScreenshotBase's captureEdge with the window's capture, since the dialog is a window of its own (onRoot finds two
+    // roots): 200 % text and a 360 dp phone, by day, qualifiers and font put back after. The font scale as
+    // captureRoboImage sets it, the device by qualifiers as captureMultiDevice:
+    // https://github.com/takahirom/roborazzi/blob/main/roborazzi-compose/src/main/java/com/github/takahirom/roborazzi/RoborazziCompose.kt#captureRoboImage
+    // https://github.com/android/nowinandroid/blob/main/core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt#captureMultiDevice
+    // not ported: captureRoboImage's own composition and captureMultiDevice's DefaultTestDevices (ScreenshotBase's sizes)
+    private fun captureEdgeWindow(name: String, body: @Composable () -> Unit) {
+        val savedQualifiers = RuntimeEnvironment.getQualifiers()
+        val savedFontScale = RuntimeEnvironment.getFontScale()
+        try {
+            listOf(
+                Triple("font200", "w411dp-h914dp-420dpi", 2f),
+                Triple("narrow", "w360dp-h760dp-xhdpi", 1f)
+            ).forEach { (edge, qualifiers, fontScale) ->
+                RuntimeEnvironment.setQualifiers(qualifiers)
+                RuntimeEnvironment.setFontScale(fontScale)
+                val picture = edgePictures++
+                compose.activity.setContent {
+                    CompositionLocalProvider(LocalInspectionMode provides true) {
+                        MtgaTheme(darkTheme = false, dynamicColor = false) {
+                            val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                            CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                                key(picture) {
+                                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
+                                        ReadableScroll { body() }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
+                compose.waitForIdle()
+                captureScreenRoboImage("src/test/screenshots/${name}_edge_${edge}.png", roborazziOptions = edgeOptions)
             }
+        } finally {
+            RuntimeEnvironment.setQualifiers(savedQualifiers)
+            if (RuntimeEnvironment.getFontScale() != savedFontScale) RuntimeEnvironment.setFontScale(savedFontScale)
         }
     }
 
-    // The dialog's body, MutedWordsInner's duration choice (Forever, 24_hours, 7_days, 30_days) as a pill and menu
-    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/dialogs/MutedWords.tsx#MutedWordsInner
-    @Composable
-    private fun DialogScreen(list: List<MutedWord>, onPill: (IntOffset) -> Unit) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars), contentAlignment = Alignment.Center) {
-            Box(Modifier.widthIn(min = 280.dp, max = 560.dp).padding(horizontal = 8.dp)) {
-                MutedWordsPane(
-                    words = list, now = now, timerIcon = SettingsIcons.Timer,
-                    onAdd = { _, _ -> true }, onRemove = {}, onDone = {},
-                    pillModifier = Modifier.onGloballyPositioned {
-                        val at = it.positionInRoot()
-                        onPill(IntOffset((at.x + it.size.width / 2).toInt(), (at.y + it.size.height).toInt()))
-                    }
-                )
-            }
-        }
-    }
+    // ScreenshotBase's pictures counter, for the edge pictures: a key per picture gives each its own saved state.
+    private var edgePictures = 1000
+
+    // ScreenshotBase's options: pixel-perfect, recorded at half size.
+    private val edgeOptions = RoborazziOptions(
+        compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
+        recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
+    )
 
     @Composable
     private fun Reading() {
         val tiles = listOf(
             SettingsSwitchTile(
                 id = "nitter", name = "Share as Nitter", title = "Share links as Nitter", icon = MtgaIcons.Share,
-                summary = "Share and Copy link use your first enabled server instead of x.com, " +
-                    "so the link opens without X. \"Open on X\" still opens X.",
+                summary = "Links that open without X",
                 checked = false, onChange = {}
             ),
             SettingsSwitchTile(
                 id = "keepPlace", name = "Keep my place", title = "Keep my place", icon = MtgaIcons.Bookmark,
-                summary = "Home opens where you left it.",
+                summary = "Home opens where you left it",
                 checked = true, onChange = {}
             ),
             SettingsActionTile(
                 id = "mutedWords", name = "Muted words", title = "Muted words", icon = MtgaIcons.VisibilityOff,
-                value = "3 words", summary = "Posts holding a muted word are folded in the lists.", onClick = {}
+                value = "3 words", summary = "3 words", onClick = {}
             )
         )
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = LocalReadableInset.current)) {
             SettingsSectionTitle("Reading")
-            SettingsTileGrid(tiles) {}
+            SettingsTileGrid(tiles)
         }
     }
 
@@ -259,3 +343,5 @@ class MutedWordsDraftScreenshotTest : ScreenshotBase() {
             .build()
     }
 }
+
+private const val USE_REQUESTED_SIZE = "robolectric.windowManager.useRequestedSize"

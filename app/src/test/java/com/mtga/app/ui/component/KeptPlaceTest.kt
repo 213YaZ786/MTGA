@@ -8,6 +8,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -20,6 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mtga.app.data.read.FeedPlace
 import com.mtga.app.data.read.FeedPlaces
 import com.mtga.app.ui.component.MarkSeenPassed
+import com.mtga.app.ui.component.feedItemKey
 import com.mtga.app.ui.component.rememberKeptPlace
 import com.mtga.app.ui.component.unreadAbove
 import kotlinx.coroutines.runBlocking
@@ -177,4 +182,99 @@ class KeptPlaceTest {
         show(places("" to FeedPlace("p5", 0, 995L)))
         assertEquals(0, list.firstVisibleItemIndex)
     }
+
+    // Two feeds sharing posts, keyed as TimelineScreen keys them (feedItemKey), the header first as Home's banner is.
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/KeptPlace.kt#rememberKeptPlace
+    private val mainPosts = posts.filterIndexed { i, _ -> i % 2 == 0 }
+    private val mainTimes = postTimes.filterIndexed { i, _ -> i % 2 == 0 }
+    private lateinit var scope: CoroutineScope
+
+    @androidx.compose.runtime.Composable
+    private fun Home(places: FeedPlaces) {
+        scope = rememberCoroutineScope()
+        list = rememberKeptPlace(feed, ids, times, 1, places, enabled)
+        LazyColumn(state = list, modifier = Modifier.testTag("list")) {
+            item(key = "header") { Box(Modifier.fillMaxWidth().height(60.dp)) }
+            items(ids, key = { feedItemKey(feed, it) }) { Box(Modifier.fillMaxWidth().height(80.dp)) }
+        }
+    }
+
+    private fun switchTo(name: String) {
+        compose.runOnIdle {
+            feed = name
+            ids = if (name == "main") mainPosts else posts
+            times = if (name == "main") mainTimes else postTimes
+        }
+        compose.waitForIdle()
+    }
+
+    private fun scrollTo(index: Int, offset: Int) {
+        compose.runOnIdle { scope.launch { list.scrollToItem(index, offset) } }
+        compose.waitForIdle()
+    }
+
+    private fun headerHalfOut() {
+        compose.runOnIdle { list.dispatchRawDelta(30f) }
+        compose.waitForIdle()
+    }
+
+    private fun assertBackOnAll(index: Int, offset: Int) {
+        assertEquals(index, list.firstVisibleItemIndex)
+        assertEquals(offset, list.firstVisibleItemScrollOffset)
+        switchTo("main")
+        switchTo("")
+        assertEquals(index, list.firstVisibleItemIndex)
+        assertEquals(offset, list.firstVisibleItemScrollOffset)
+    }
+
+    @Test
+    fun `back to All from a folder, All at its top, stays still`() {
+        val kept = places()
+        compose.setContent { Home(kept) }
+        compose.waitForIdle()
+        assertBackOnAll(0, 0)
+    }
+
+    @Test
+    fun `back to All from a folder, All mid list, stays still`() {
+        val kept = places()
+        compose.setContent { Home(kept) }
+        compose.waitForIdle()
+        scrollTo(7, 20)
+        assertBackOnAll(7, 20)
+    }
+
+    @Test
+    fun `back to All from a folder, header half out, stays still`() {
+        val kept = places()
+        compose.setContent { Home(kept) }
+        compose.waitForIdle()
+        headerHalfOut()
+        assertBackOnAll(0, 30)
+    }
+
+    // StateRestorationTester: Home leaves composition for a route (Search) and comes back from the saver.
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/ui/ui-test/src/commonMain/kotlin/androidx/compose/ui/test/StateRestorationTester.kt#StateRestorationTester
+    private fun assertKeptAcrossRoute(prepare: () -> Unit, index: Int, offset: Int) {
+        val kept = places()
+        val tester = StateRestorationTester(compose)
+        tester.setContent { Home(kept) }
+        compose.waitForIdle()
+        prepare()
+        assertEquals(index, list.firstVisibleItemIndex)
+        assertEquals(offset, list.firstVisibleItemScrollOffset)
+        tester.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals(index, list.firstVisibleItemIndex)
+        assertEquals(offset, list.firstVisibleItemScrollOffset)
+    }
+
+    @Test
+    fun `back from a route, Home at its top, stays still`() = assertKeptAcrossRoute({}, 0, 0)
+
+    @Test
+    fun `back from a route, Home mid list, stays still`() = assertKeptAcrossRoute({ scrollTo(7, 20) }, 7, 20)
+
+    @Test
+    fun `back from a route, header half out, stays still`() = assertKeptAcrossRoute({ headerHalfOut() }, 0, 30)
 }

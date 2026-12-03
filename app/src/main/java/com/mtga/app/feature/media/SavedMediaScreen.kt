@@ -18,11 +18,8 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -44,12 +41,9 @@ import com.mtga.app.ui.component.EmptyZone
 import com.mtga.app.ui.component.PageGutter
 import com.mtga.app.ui.component.BoldIconButton
 import com.mtga.app.ui.component.QuietButton
-import com.mtga.app.ui.component.BarTitle
-import com.mtga.app.ui.component.FloatingTopBar
-import com.mtga.app.ui.component.pageCanScroll
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import com.mtga.app.ui.component.plus
+import com.mtga.app.ui.component.FloatingFrame
+import com.mtga.app.ui.component.FloatingTop
+import com.mtga.app.ui.component.navigationBarBottom
 import com.mtga.app.ui.icon.MtgaIcons
 import org.koin.androidx.compose.koinViewModel
 
@@ -69,8 +63,18 @@ import org.koin.androidx.compose.koinViewModel
  *
  * Built on this screen's own previous version, https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/media/SavedMediaScreen.kt
  * and Compose's lazy grid (https://developer.android.com/develop/ui/compose/lists#lazy-grids).
+ *
+ * Its top ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+ * as MTGA's Search page took it in requests.md point 72 (point 74 here), on Frontr's own Saved media page
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/media/SavedMediaScreen.kt#SavedMediaScreen
+ * and the frame https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/FloatingPane.kt#FloatingFrame
+ * The bare title pinned in FloatingFrame's top, no bar and no back arrow (the system back leaves the page), the grid
+ * fading under the title. The bar had no action, so the page keeps its total as its first row. [onBack] stays for
+ * the NavHost.
+ * not ported: SearchScreen's field, hint, results and media viewer (a search's own, a tap here opens the post)
+ * not ported: FloatingFrame, headerNow, edgeStrength, onPostScroll (the kit's frame in MTGA, called as it is, never copied)
+ * not ported: ality, assigns (words of the cited pages read as names by the checker, no function of ours)
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SavedMediaScreen(
     onBack: () -> Unit,
@@ -78,30 +82,36 @@ fun SavedMediaScreen(
     viewModel: SavedMediaViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    SavedMediaContent(
+        state = state,
+        onOpenPost = onOpenPost,
+        onDeleteAccount = viewModel::deleteAccount,
+        onDeletePost = viewModel::deletePost
+    )
+}
+
+/**
+ * [SavedMediaScreen] without its view model: the same title, total, headers and cells, drawn from what it is given,
+ * so the screenshot test draws the real page. State hoisting of SearchScreen, as MTGA's SearchContent:
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+ */
+@Composable
+internal fun SavedMediaContent(
+    state: SavedMediaUiState,
+    onOpenPost: (String) -> Unit,
+    onDeleteAccount: (String) -> Unit,
+    onDeletePost: (String) -> Unit
+) {
     val context = LocalContext.current
 
-    // The bar folds away going down and returns only at the grid's top, the grid full screen.
-    // The grid's state is made here: it stays at "cannot scroll" while no grid is drawn (pageCanScroll).
-    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
-    // not ported: exitUntilCollapsedScrollBehavior (Material 3's TopAppBarDefaults function is called as it is)
+    // "Saved media" bare and pinned in FloatingFrame's top, as Search's title; the grid scrolls under it and fades.
+    // The grid's state is made here, so a drag on the title scrolls the grid too.
     val gridState = rememberLazyGridState()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(gridState) })
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        // The page's ground is painted under the whole app, see MainActivity.
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        topBar = {
-            FloatingTopBar(
-                scrollBehavior = scrollBehavior,
-                title = { BarTitle("Saved media") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(MtgaIcons.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            )
-        }
+    FloatingFrame(
+        bottom = navigationBarBottom(),
+        scroll = gridState,
+        softEdge = true,
+        top = { FloatingTop("Saved media") }
     ) { padding ->
         Box(Modifier.fillMaxSize()) {
             if (state.rows.isEmpty()) {
@@ -117,7 +127,7 @@ fun SavedMediaScreen(
                     // The state alone, one title and one instruction (requests.md point 62).
                     EmptyZone(
                         title = "Nothing saved yet",
-                        message = "Turn on saving in Settings, Media.",
+                        message = "Turn on saving in Settings",
                         modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = LocalReadableInset.current)
                     )
                 }
@@ -128,11 +138,14 @@ fun SavedMediaScreen(
                 state = gridState,
                 columns = GridCells.Adaptive(CELL_MIN),
                 modifier = Modifier.fillMaxSize(),
+                // Horizontal padding rather than a narrower grid, so a drag in
+                // the margins of a wide window scrolls too. One side gutter, PageGutter, set once here.
                 contentPadding = PaddingValues(
                     start = LocalReadableInset.current + PageGutter,
                     end = LocalReadableInset.current + PageGutter,
-                    bottom = 24.dp
-                ).plus(padding),
+                    top = padding.calculateTopPadding(),
+                    bottom = padding.calculateBottomPadding() + 24.dp
+                ),
                 horizontalArrangement = Arrangement.spacedBy(GAP),
                 verticalArrangement = Arrangement.spacedBy(GAP)
             ) {
@@ -172,8 +185,8 @@ fun SavedMediaScreen(
                     }
                 ) { row ->
                     when (row) {
-                        is SavedHeader -> AccountHeader(row) { viewModel.deleteAccount(row.handle) }
-                        is SavedPostBar -> PostBar(row, { onOpenPost(row.postId) }) { viewModel.deletePost(row.postId) }
+                        is SavedHeader -> AccountHeader(row) { onDeleteAccount(row.handle) }
+                        is SavedPostBar -> PostBar(row, { onOpenPost(row.postId) }) { onDeletePost(row.postId) }
                         is SavedCell -> Cell(row) { onOpenPost(row.postId) }
                     }
                 }
@@ -191,7 +204,8 @@ private fun AccountHeader(header: SavedHeader, onDelete: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(Modifier.weight(1f)) {
+        // A gap before the button, so the count never touches it at 200 % text.
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             Text("@${header.handle}", style = MaterialTheme.typography.titleSmall)
             Text(
                 pluralStringResource(R.plurals.files, header.files, header.files) +

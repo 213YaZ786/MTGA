@@ -83,35 +83,44 @@ import androidx.compose.ui.unit.dp
 import com.mtga.app.ui.glass.LocalGlass
 import com.mtga.app.ui.glass.LocalGlassBackdrop
 import com.mtga.app.ui.glass.glassFloating
+import com.mtga.app.ui.glass.ElevationTokens
 
 /**
  * A pane of glass floating over the list, as the dock does: what scrolls
  * under it shows through, bent near its edges. Needs the list recorded as
  * LocalGlassBackdrop (TabFrame does it); without it, or with glass off, it
  * is an ordinary zone. [accent] washes it with the accent, for a chosen pill.
+ * [shadowElevation] is Material's resting elevation for the pane's role, glass
+ * or not: ElevationTokens.Level3 a FAB, MenuDefaults.ShadowElevation a menu,
+ * Level0 (the default) everything else; no other edge or shadow (Suite U19).
  */
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ElevationTokens.kt#Level3
+// ElevationTokens itself is ported in ui/glass/GlassBackdrop.kt (the base kit's floating panes need it too).
 @Composable
 fun FloatingPane(
     shape: Shape,
     modifier: Modifier = Modifier,
     accent: Boolean = false,
     onClick: (() -> Unit)? = null,
+    shadowElevation: Dp = ElevationTokens.Level0,
     content: @Composable () -> Unit
 ) {
     val look = LocalGlass.current
     val backdrop = LocalGlassBackdrop.current
     if (look == null || backdrop == null) {
-        ZoneSurface(shape = shape, modifier = modifier, accent = accent, onClick = onClick, content = content)
+        ZoneSurface(shape = shape, modifier = modifier, accent = accent, onClick = onClick, shadowElevation = shadowElevation, content = content)
         return
     }
     val color = if (accent && !look.dark) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     CompositionLocalProvider(LocalContentColor provides color) {
         Box(
             modifier
-                .clip(shape)
                 // Frosted like a zone, so the text it carries stays readable
                 // over what scrolls under it; the lens still bends the edges.
-                .glassFloating(backdrop, shape, look, tint = if (accent) look.accentTint else look.zoneTint, lens = 1.2f)
+                // Before the clip, so the clip never cuts the pane's shadow (Surface's order).
+                // Quiet, the pane keeps the floating tint (its blur shows through); a zone on the page takes the card's tone.
+                .glassFloating(backdrop, shape, look, tint = if (accent) look.accentTint else if (look.quiet) look.floatTint else look.zoneTint, lens = 1.2f, shadowElevation = shadowElevation)
+                .clip(shape)
                 .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
         ) { content() }
     }
@@ -158,7 +167,7 @@ fun FloatingTop(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     autoSize = TextAutoSize.StepBased(
-                        minFontSize = 12.sp,
+                        minFontSize = ReadableMinSize,
                         maxFontSize = MaterialTheme.typography.headlineSmall.fontSize,
                         stepSize = 0.5.sp
                     ),
@@ -184,7 +193,7 @@ fun TitlePill(title: String) {
             style = style.copy(color = MaterialTheme.colorScheme.primary),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+            autoSize = TextAutoSize.StepBased(minFontSize = ReadableMinSize, maxFontSize = style.fontSize, stepSize = 0.5.sp),
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
         )
     }
@@ -200,6 +209,8 @@ fun FloatingAction(icon: ImageVector, label: String, onClick: () -> Unit, tint: 
             haptics.tick()
             onClick()
         },
+        // A FAB's resting elevation, FabPrimaryContainerTokens.ContainerElevation.
+        shadowElevation = ElevationTokens.Level3,
         modifier = Modifier.size(TopActionSize).semantics { contentDescription = label }
     ) {
         Box(Modifier.size(TopActionSize), contentAlignment = Alignment.Center) {

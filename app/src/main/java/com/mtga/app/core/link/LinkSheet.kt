@@ -113,7 +113,12 @@ fun LinkSheet(
     }
 
     Dialog(onDismissRequest = onDismiss) {
-        DialogPane {
+        // The pane is the window's whole content: framed as ZoneAlertDialog's (24 dp from each side, a tap there closes
+        // the sheet, 560 dp at most), centred by the window's DialogLayout (internalOnLayout), the screen blurred behind.
+        // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui/src/androidMain/kotlin/androidx/compose/ui/window/AndroidDialog.android.kt#DialogLayout
+        // not ported: updateProperties, internalOnMeasure, getMaxDialogHeightExcludingInsets, internalOnLayout, setContent (the dialog's window, Compose's own)
+        // not ported: onApplyWindowInsets, insetValue, onStart, onProgress, Content, isInsideContent (the window's insets, composition and touch, Compose's own)
+        DialogPane(onDismissRequest = onDismiss) {
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)

@@ -267,8 +267,7 @@ fun FeedScreen(
                     ErrorPanel(
                         modifier = Modifier.padding(horizontal = readable).padding(16.dp),
                         error = it,
-                        onRetry = viewModel::refresh,
-                        onOpenDiagnostics = onOpenDiagnostics
+                        onRetry = viewModel::refresh
                     )
                 }
             }
@@ -280,7 +279,7 @@ fun FeedScreen(
                 if (!state.loading && state.error == null) item(key = "empty") {
                     EmptyZone(
                         title = "No posts yet",
-                        message = "Pull down to refresh.",
+                        message = "Pull down to refresh",
                         modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = readable).animateItem()
                     )
                 }

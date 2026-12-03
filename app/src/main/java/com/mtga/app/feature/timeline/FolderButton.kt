@@ -2,7 +2,6 @@ package com.mtga.app.feature.timeline
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -87,9 +86,16 @@ fun FolderButton(
     val inset = LocalReadableInset.current
     val longPress = LocalViewConfiguration.current.longPressTimeoutMillis
 
+    // Every movement reads the theme's expressive springs (Suite U19), as MovableAction: the scale and the place are
+    // spatial, the default spring for the entrance and the flip, the fast one for the lift under the finger. The button
+    // animates no alpha or colour, so the effects specs are not read.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // not ported: MotionScheme's standard() and slow specs (the theme is expressive; nothing here is slow)
+    val motionScheme = MaterialTheme.motionScheme
+
     // Pops in when Home appears rather than being there already.
     val entrance = remember { Animatable(0.6f) }
-    LaunchedEffect(Unit) { entrance.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 380f)) }
+    LaunchedEffect(Unit) { entrance.animateTo(1f, motionScheme.defaultSpatialSpec()) }
 
     BoxWithConstraints(
         Modifier
@@ -118,7 +124,7 @@ fun FolderButton(
                 pressed -> 0.92f
                 else -> 1f
             },
-            spring(dampingRatio = 0.5f, stiffness = 500f),
+            motionScheme.fastSpatialSpec(),
             label = "lift"
         )
 
@@ -136,7 +142,7 @@ fun FolderButton(
         // Only the flip between above and below is animated (0 above, 1 below), never the place itself, which
         // follows the finger at once; read in the offset lambda.
         val below by remember { derivedStateOf { at().y < upSize + gap } }
-        val flip = animateFloatAsState(if (below) 1f else 0f, spring(dampingRatio = 1f, stiffness = 400f), label = "upFlip")
+        val flip = animateFloatAsState(if (below) 1f else 0f, motionScheme.defaultSpatialSpec(), label = "upFlip")
         ScrollUpButton(
             visible = showBackToTop,
             icon = upIcon,

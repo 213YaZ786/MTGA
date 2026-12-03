@@ -1,19 +1,27 @@
 package com.mtga.app.ui.component
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.draggable2D
 import androidx.compose.foundation.gestures.rememberDraggable2DState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ShapeDefaults
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -43,11 +50,12 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The glass round action of a page, which the finger can move anywhere inside the page's safe area (the bars
- * apart, 16 dp from every edge). Lifted while held (a little larger, a soft shadow), on release it glides on a
- * spring to the nearer side, left or right, at the height it was left. Its place is kept as a snap fraction of
- * the movement bounds, so it fits another window size or a turned phone; null is the bottom right corner.
- * A tap calls [onClick]; TalkBack reads [label] and offers [moveLabel] to send it to the other side.
+ * The glass action of a page, which the finger can move anywhere inside the page's safe area (the bars apart, 16 dp
+ * from every edge of the window, whatever its width). Lifted while held (a little larger), on release it glides on a
+ * spring to the nearer side, left or right, at the height it was left. Its place is kept as a snap fraction of the
+ * movement bounds, so it fits another window size or a turned phone; null is [startFraction], the bottom right corner
+ * unless the page asks another. A tap calls [onClick]; TalkBack reads [label] and offers [moveLabel] to send it to the
+ * other side. The icon is the app's own, given by the page.
  *
  * Its state and drag follow the DraggableSample (offsetPosition updated by the drag's delta, read in the offset
  * lambda), on both axes at once by draggable2D.
@@ -61,7 +69,19 @@ fun MovableAction(
     snapFraction: Float?,
     onSnapFraction: (Float) -> Unit,
     onClick: () -> Unit,
-    moveLabel: String = "Move to the other side"
+    moveLabel: String = "Move to the other side",
+    /** Where it starts while the user never moved it (a snap fraction, see [getSnapFraction]); a saved place wins. */
+    startFraction: Float = BOTTOM_RIGHT,
+    /**
+     * The medium extended FAB in glass (icon, then [label] in titleLarge) instead of the round 48 dp action; the snap
+     * places then use its measured size.
+     * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButton.kt#MediumExtendedFloatingActionButton
+     * not ported: MediumExtendedFloatingActionButton's two Material overloads as they are, their elevation, ripple and
+     * expand animation (the glass pane draws the container and the press, ExtendedAction below lays out its tokens)
+     */
+    extended: Boolean = false,
+    /** The button's measured height in pixels, so a list can leave room under its last row. */
+    onHeight: (Int) -> Unit = {}
 ) {
     val density = LocalDensity.current
     val haptics = rememberHaptics()
@@ -71,7 +91,9 @@ fun MovableAction(
     val offsetPosition = remember { mutableStateOf(Offset.Zero) }
     var lifted by remember { mutableStateOf(false) }
     var gliding by remember { mutableStateOf<Job?>(null) }
-    val size = with(density) { TopActionSize.roundToPx() }.let { IntSize(it, it) }
+    // The extended button's own size, measured once drawn; until then, and for the round action, TopActionSize.
+    var measured by remember { mutableStateOf(IntSize.Zero) }
+    val size = if (extended && measured != IntSize.Zero) measured else with(density) { TopActionSize.roundToPx() }.let { IntSize(it, it) }
     val margin = with(density) { 16.dp.roundToPx() }
     val top = WindowInsets.statusBars.getTop(density)
     val bottom = WindowInsets.navigationBars.getBottom(density)
@@ -86,13 +108,18 @@ fun MovableAction(
     val maxPx = Offset(movementBounds.right.toFloat(), movementBounds.bottom.toFloat())
 
     // At rest the place follows the saved fraction and the window; never while a finger or a glide holds it.
-    LaunchedEffect(container, movementBounds, snapFraction) {
+    LaunchedEffect(container, movementBounds, snapFraction, size) {
         if (container == IntSize.Zero || lifted) return@LaunchedEffect
-        val at = applySnapFraction(IntRect(IntOffset.Zero, size), movementBounds, snapFraction ?: BOTTOM_RIGHT)
+        val at = applySnapFraction(IntRect(IntOffset.Zero, size), movementBounds, snapFraction ?: startFraction)
         offsetPosition.value = Offset(at.left.toFloat(), at.top.toFloat())
     }
 
     fun held() = IntRect(IntOffset(offsetPosition.value.x.roundToInt(), offsetPosition.value.y.roundToInt()), size)
+
+    // The glide and the lift read the theme's expressive spatial springs (Suite U19, 2026-12-03).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
+    // not ported: standard, expressive (the theme chooses the scheme, this reads the one it holds)
+    val motionScheme = MaterialTheme.motionScheme
 
     // Glides to the nearer side, then keeps the fraction once, on landing.
     fun land(to: IntRect) {
@@ -101,7 +128,7 @@ fun MovableAction(
         gliding = scope.launch {
             Animatable(offsetPosition.value, Offset.VectorConverter).animateTo(
                 Offset(to.left.toFloat(), to.top.toFloat()),
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+                motionScheme.defaultSpatialSpec()
             ) { offsetPosition.value = value }
             lifted = false
             haptics.tick()
@@ -109,7 +136,8 @@ fun MovableAction(
         }
     }
 
-    val lift by animateFloatAsState(if (lifted) 1.12f else 1f, spring(dampingRatio = 0.5f, stiffness = 500f), label = "lift")
+    // The delegated state is read inside the layer's block below, so the lift redraws the layer and never recomposes.
+    val lift by animateFloatAsState(if (lifted) 1.12f else 1f, motionScheme.fastSpatialSpec(), label = "lift")
     Box(Modifier.fillMaxSize().onSizeChanged { container = it }) {
         if (container != IntSize.Zero) {
             Box(
@@ -127,12 +155,15 @@ fun MovableAction(
                         },
                         onDragStopped = { land(snapRectToClosestEdge(held(), movementBounds, STASH_TYPE_NONE)) }
                     )
-                    // Lifted: a little larger, a soft shadow.
+                    // Lifted: a little larger; its shadow stays the pane's own Material elevation (no glass shadow, U19).
                     .graphicsLayer {
                         scaleX = lift
                         scaleY = lift
                     }
-                    .shadow(if (lifted) 10.dp else 0.dp, CircleShape)
+                    .onSizeChanged {
+                        if (extended) measured = it
+                        onHeight(it.height)
+                    }
                     .semantics(mergeDescendants = true) {
                         customActions = listOf(
                             CustomAccessibilityAction(moveLabel) {
@@ -144,8 +175,35 @@ fun MovableAction(
                         )
                     }
             ) {
-                FloatingAction(icon = icon, label = label, onClick = onClick)
+                if (extended) {
+                    ExtendedAction(icon = icon, label = label, onClick = onClick)
+                } else {
+                    FloatingAction(icon = icon, label = label, onClick = onClick)
+                }
             }
+        }
+    }
+}
+
+/**
+ * Medium extended FAB in glass. ExtendedFabMediumTokens: ContainerHeight 80, IconSize 28, Leading and TrailingSpace 26,
+ * IconLabelSpace 12, LabelText TitleLarge, ContainerShape CornerLargeIncreased (internal in Material 3 1.5.0: the
+ * suite's ExtraLarge pane shape instead).
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ExtendedFabMediumTokens.kt#ExtendedFabMediumTokens
+ * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButton.kt#MediumExtendedFloatingActionButton
+ * not ported: the other tokens (container colour and elevation, the focus, hover and pressed ones, icon and label
+ * colours: the glass pane and the theme's primary and onSurface draw them)
+ */
+@Composable
+private fun ExtendedAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    FloatingPane(shape = ShapeDefaults.ExtraLarge, onClick = onClick) {
+        Row(
+            Modifier.heightIn(min = 80.dp).padding(start = 26.dp, end = 26.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(12.dp))
+            Text(label, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
         }
     }
 }

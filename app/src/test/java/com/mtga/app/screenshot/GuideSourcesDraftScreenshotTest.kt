@@ -197,7 +197,7 @@ class GuideSourcesDraftScreenshotTest : ScreenshotBase() {
                         val under = (rowHeight + 12.dp) * row + rowHeight
                         onTile(IntOffset((at.x + with(density) { centre.toPx() }).toInt(), (at.y + with(density) { under.toPx() }).toInt()))
                     }
-                ) { SetupTileGrid(guide) {} }
+                ) { SetupTileGrid(guide) }
                 Spacer(Modifier.height(32.dp))
                 BoldButton(filled = true, onClick = {}) { Text("Start") }
                 Spacer(Modifier.height(24.dp))

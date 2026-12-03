@@ -79,7 +79,7 @@ fun ChallengePill(
             ) {
                 Icon(MtgaIcons.Shield, contentDescription = null, modifier = Modifier.size(20.dp))
                 Text(
-                    "Do the check for ${shown.host}",
+                    "Do the check",
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

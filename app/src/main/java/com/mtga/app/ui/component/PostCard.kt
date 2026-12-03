@@ -79,6 +79,8 @@ fun PostCard(
     unread: Boolean = false,
     /** Opens the author's profile when the name row or the avatar is tapped (a repost's author for a repost); null leaves the header opening the post. */
     onOpenProfile: ((String) -> Unit)? = null,
+    /** The words typed in Search, marked in the text; empty marks nothing (Frontr's PostCard `marks`). */
+    marks: String = "",
     modifier: Modifier = Modifier
 ) {
     val compact = LocalDisplayPrefs.current.compact
@@ -133,8 +135,11 @@ fun PostCard(
             if (post.text.isNotBlank()) {
                 // The hashtags and cashtags in the link colour, as the post's page draws them.
                 val tagColor = MaterialTheme.colorScheme.primary
+                // In Search the typed words are marked instead, as Frontr's PostCard draws its body with
+                // rememberMarkedText(body, marks) (MarkedText.kt).
                 Text(
-                    remember(post.text, tagColor) { colourHashtags(post.text, tagColor) },
+                    if (marks.isBlank()) remember(post.text, tagColor) { colourHashtags(post.text, tagColor) }
+                    else rememberMarkedText(post.text, marks),
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
@@ -343,16 +348,17 @@ private fun HeldMedia(type: MediaType, modifier: Modifier) {
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
+            // The kind alone; the tap's action is named for TalkBack by the clickable's onClickLabel ("Load").
             when (type) {
-                MediaType.PHOTO -> "Photo, tap to load"
-                MediaType.GIF -> "GIF, tap to load"
-                MediaType.VIDEO -> "Video, tap to load"
+                MediaType.PHOTO -> "Photo"
+                MediaType.GIF -> "GIF"
+                MediaType.VIDEO -> "Video"
             },
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            "Mobile data, Wi-Fi only is on",
+            "On mobile data",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -390,7 +396,7 @@ internal fun MediaBlock(post: Post, onDownload: (MediaItem) -> Unit, onOpen: (In
                     .fillMaxWidth()
                     .clip(ShapeDefaults.Medium)
                     .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable { if (waiting) revealed = true else onOpen(index) }
+                    .clickable(onClickLabel = if (waiting) "Load" else null) { if (waiting) revealed = true else onOpen(index) }
             ) {
                 if (waiting) {
                     HeldMedia(item.type, Modifier.fillMaxWidth().aspectRatio(ratio))
@@ -477,7 +483,7 @@ internal fun QuoteBlock(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                unavailable.ifBlank { "This post is unavailable." },
+                unavailable.ifBlank { "This post is unavailable" },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -536,14 +542,18 @@ internal fun QuoteBlock(
                         .weight(1f)
                         .clip(ShapeDefaults.Medium)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .clickable { if (waiting) revealed = true else { tap.tick(); onClick() } }
+                        .clickable(onClickLabel = if (waiting) "Load" else null) { if (waiting) revealed = true else { tap.tick(); onClick() } }
                 ) {
                     if (waiting && count > 1) {
                         // A tile of a row is too small for HeldMedia's three lines: its icon only.
                         Box(Modifier.fillMaxWidth().aspectRatio(ratio), contentAlignment = Alignment.Center) {
                             Icon(
                                 if (photo.type == MediaType.PHOTO) MtgaIcons.Download else MtgaIcons.Play,
-                                contentDescription = "Tap to load",
+                                contentDescription = when (photo.type) {
+                                    MediaType.PHOTO -> "Photo"
+                                    MediaType.GIF -> "GIF"
+                                    MediaType.VIDEO -> "Video"
+                                },
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -640,7 +650,7 @@ internal fun LinkCardBlock(card: LinkCard, onClick: () -> Unit) {
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     ) {
                         if (waiting) {
-                            HeldCardImage(Modifier.matchParentSize().clickable { revealed = true })
+                            HeldCardImage(Modifier.matchParentSize().clickable(onClickLabel = "Load") { revealed = true })
                         } else {
                             AsyncImage(
                                 model = image,
@@ -662,7 +672,7 @@ internal fun LinkCardBlock(card: LinkCard, onClick: () -> Unit) {
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 ) {
                     if (waiting) {
-                        HeldCardImage(Modifier.matchParentSize().clickable { revealed = true }, short = true)
+                        HeldCardImage(Modifier.matchParentSize().clickable(onClickLabel = "Load") { revealed = true }, short = true)
                     } else {
                         AsyncImage(
                             model = image,
@@ -720,13 +730,13 @@ private fun HeldCardImage(modifier: Modifier, short: Boolean = false) {
     ) {
         Icon(
             MtgaIcons.Download,
-            contentDescription = "Load the preview image",
+            contentDescription = "Preview",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )
         if (!short) {
             Text(
-                "Preview, tap to load",
+                "Preview",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -11,8 +11,9 @@ coreKtx = "1.19.1"
 lifecycle = "2.11.0"
 activityCompose = "1.13.0"
 materialkolor = "6.1.0"
-# Compose that compiles against API 37. Moved by Dependabot.
-composeBom = "2026.09.00"
+# Compose 1.13.1 and Material 3 1.5.0 (Expressive public and stable); needs compileSdk 37.1 or
+# newer (the app's compileSdk { version = release(37) { minorApiLevel = ... } }). Moved by Dependabot.
+composeBom = "2026.12.00"
 navigation = "2.10.2"
 koin = "4.2.2"
 ktor = "3.6.2"

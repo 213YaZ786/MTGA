@@ -1,5 +1,6 @@
 package com.mtga.app.feature.timeline
 
+import com.mtga.app.core.common.present
 import com.mtga.app.data.marks.PostMarks
 import com.mtga.app.R
 import com.mtga.app.data.read.FeedPlaces
@@ -40,9 +41,7 @@ import com.mtga.app.ui.component.PullRevealBox
 import com.mtga.app.ui.component.ageForms
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.FloatingActionButtonDefaults
-import androidx.compose.foundation.border
 import com.mtga.app.ui.component.EmptyZone
-import com.mtga.app.ui.component.boldBorder
 import com.mtga.app.ui.component.BoldButton
 import com.mtga.app.ui.component.LocalDockPadding
 import com.mtga.app.ui.component.LocalInlinePlaying
@@ -218,7 +217,10 @@ fun TimelineScreen(
                 showFailures = false
                 viewModel.refresh()
             },
-            onDismiss = { showFailures = false }
+            onDismiss = { showFailures = false },
+            // What MTGA follows is an account, as Frontr passes "subreddit" (its TimelineScreen's FailureDialog call).
+            item = "account",
+            items = "accounts"
         )
     }
 
@@ -371,7 +373,7 @@ fun TimelineScreen(
                 // banner rather than against it.
                 EmptyState(
                     title = "Nothing followed yet",
-                    message = "Find a few accounts and they will all appear here in one stream.",
+                    message = "Follow a few to see their posts here",
                     actionLabel = "Open Accounts",
                     onAction = onOpenAccounts,
                     modifier = Modifier.weight(1f)
@@ -406,10 +408,12 @@ fun TimelineScreen(
                     item(key = "nothing") {
                         EmptyState(
                             title = "Nothing could be loaded",
-                            message = "None of your accounts could be loaded. Pull down to try " +
-                                "again. The connection check shows which servers are down.",
-                            actionLabel = "Check connection",
-                            onAction = onOpenDiagnostics,
+                            // The fact behind it, as the failure dialog names it: the headline most errors share
+                            // (Frontr's TimelineScreen, its "nothing" item), then Try again.
+                            message = state.errors.values.groupingBy { it.present().headline }.eachCount()
+                                .maxByOrNull { it.value }?.key.orEmpty(),
+                            actionLabel = "Try again",
+                            onAction = { viewModel.refresh() },
                             modifier = Modifier.fillParentMaxHeight(0.8f)
                         )
                     }
@@ -488,11 +492,11 @@ fun TimelineScreen(
                         item(key = "view-empty") {
                             val name = state.folder
                             val none = when {
-                                name == LIKED -> Triple("No liked posts", "Hold a post, then tap Like.", false)
-                                name == ARCHIVED -> Triple("No archived posts", "Hold a post, then tap Archive.", false)
-                                name == null -> Triple("No posts yet", "Pull down to refresh.", false)
-                                followed.none { it.folder == name } -> Triple("Nothing in $name", "File accounts here in Folders.", true)
-                                else -> Triple("No posts in $name", "Pull down to refresh.", false)
+                                name == LIKED -> Triple("No liked posts", "Hold a post, then tap Like", false)
+                                name == ARCHIVED -> Triple("No archived posts", "Hold a post, then tap Archive", false)
+                                name == null -> Triple("No posts yet", "Pull down to refresh", false)
+                                followed.none { it.folder == name } -> Triple("Nothing in $name", "File accounts here", true)
+                                else -> Triple("No posts in $name", "Pull down to refresh", false)
                             }
                             EmptyState(
                                 title = none.first,
@@ -664,7 +668,7 @@ internal fun HideReadGroup(checked: Boolean, onCheckedChange: (Boolean) -> Unit)
 internal fun AllReadState(onShowRead: () -> Unit, modifier: Modifier = Modifier) {
     EmptyState(
         title = "All read",
-        message = "Pull down to look for new posts.",
+        message = "Pull down for new posts",
         actionLabel = "Show read",
         onAction = onShowRead,
         modifier = modifier

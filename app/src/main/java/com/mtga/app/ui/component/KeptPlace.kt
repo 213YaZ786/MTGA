@@ -9,13 +9,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 
-/** The offset a place keeps while a header item is the first visible: the feed is at its top. */
+/**
+ * The offset a place keeps while a header item is the first visible: the feed is at its top. The header's own scroll
+ * offset s is kept as TOP_OFFSET - s (a place kept before holds TOP_OFFSET alone: offset 0).
+ */
 private const val TOP_OFFSET = -1
 
 private const val KEY_SEPARATOR = '\u0000'
@@ -32,7 +38,6 @@ fun idOfItemKey(key: String): String = key.substringAfterLast(KEY_SEPARATOR)
 
 /** What the list follows of one feed's place: set once the feed has been restored. */
 private class LazyListScrollPosition {
-    var lastKnownFirstItemKey: String? = null
     var pendingScrollToItem: String? = null
 }
 
@@ -64,6 +69,9 @@ fun rememberKeptPlace(
 ): LazyListState {
     val state = rememberLazyListState()
     val scrollPosition = remember { LazyListScrollPosition() }
+    // The feed last restored survives the route Home leaves for (Search): the list's own saver has put the list back
+    // where it was, so the same feed restores nothing.
+    var restoredFeed by rememberSaveable { mutableStateOf<String?>(null) }
     val items by rememberUpdatedState(ids)
     val itemTimes by rememberUpdatedState(times)
     val itemCount = ids.size
@@ -71,17 +79,18 @@ fun rememberKeptPlace(
     LaunchedEffect(feed, itemCount > 0, enabled) {
         if (!enabled) {
             // Forgotten, so the feed's place is restored when the list comes back to it (from Liked, or the setting on).
-            scrollPosition.lastKnownFirstItemKey = null
+            restoredFeed = null
             return@LaunchedEffect
         }
-        if (itemCount == 0 || scrollPosition.lastKnownFirstItemKey == feed) return@LaunchedEffect
+        if (itemCount == 0 || restoredFeed == feed) return@LaunchedEffect
         places.load()
         val place = places.get(feed)
-        scrollPosition.lastKnownFirstItemKey = feed
-        if (place == null || place.offset == TOP_OFFSET) {
-            // At its top, or never seen: the header items stay, item 0 at 0.
+        restoredFeed = feed
+        if (place == null || place.offset < 0) {
+            // At its top (the header's own offset, or TOP_OFFSET from a place kept before), or never seen: the
+            // header items stay, item 0 at the header's offset.
             scrollPosition.pendingScrollToItem = null
-            state.requestScrollToItem(0, 0)
+            state.requestScrollToItem(0, if (place == null) 0 else TOP_OFFSET - place.offset)
             return@LaunchedEffect
         }
         val index = placeIndex(items, itemTimes, place)
@@ -92,20 +101,30 @@ fun rememberKeptPlace(
 
     LaunchedEffect(feed, enabled) {
         if (!enabled) return@LaunchedEffect
-        snapshotFlow { state.firstVisibleItemIndex to state.firstVisibleItemScrollOffset }
-            .collect { (index, scrollOffset) ->
+        // The first row's key is followed too: a jump (scrollToItem, requestScrollToItem) sets the index at once and
+        // the measure that lands it changes no index, only the rows.
+        snapshotFlow {
+            Triple(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset, state.layoutInfo.visibleItemsInfo.firstOrNull()?.key)
+        }
+            .collect { (index, scrollOffset, _) ->
                 val visibleItemsInfo = state.layoutInfo.visibleItemsInfo
-                if (scrollPosition.lastKnownFirstItemKey != feed || visibleItemsInfo.size == 0 || items.size == 0) return@collect
+                if (restoredFeed != feed || visibleItemsInfo.size == 0 || items.size == 0) return@collect
+                // The rows are those of this index: a jump not measured yet leaves the old rows in layoutInfo.
+                if (visibleItemsInfo.first().index != index) return@collect
                 val first = visibleItemsInfo.firstOrNull { it.index >= header } ?: return@collect
-                val key = idOfItemKey(first.key as? String ?: return@collect)
-                val newIndex = first.index - header
-                if (newIndex >= items.size) return@collect
+                val itemKey = first.key as? String ?: return@collect
+                val key = idOfItemKey(itemKey)
+                // Only a row of the feed shown: right after a switch layoutInfo may still hold the old feed's rows.
+                if (itemKey != key && itemKey != feedItemKey(feed, key)) return@collect
+                // The post's own place in the list now held: items may already be the new feed's while layoutInfo is not.
+                val newIndex = items.indexOf(key)
+                if (newIndex < 0) return@collect
                 if (scrollPosition.pendingScrollToItem != null) {
                     // The jump has not landed yet: a list too short to scroll that far never will.
                     if (key != scrollPosition.pendingScrollToItem && state.canScrollForward) return@collect
                     scrollPosition.pendingScrollToItem = null
                 }
-                places.put(feed, FeedPlace(key, if (index >= header) scrollOffset else TOP_OFFSET, itemTimes.getOrElse(newIndex) { 0L }))
+                places.put(feed, FeedPlace(key, if (index >= header) scrollOffset else TOP_OFFSET - scrollOffset,itemTimes.getOrElse(newIndex) { 0L }))
             }
     }
 

@@ -17,31 +17,31 @@ data class SourceOption(
 val SOURCE_OPTIONS = listOf(
     SourceOption(
         title = "Newest posts from X",
-        summary = "The latest posts of an account, fastest. X sees your IP address.",
+        summary = "Fastest, X sees your IP address",
         isOn = { it.useXcomDirect },
         set = { s, on -> s.copy(useXcomDirect = on) }
     ),
     SourceOption(
         title = "FxTwitter",
-        summary = "Whole timelines page after page, and conversations. FxTwitter sees which accounts you read.",
+        summary = "Whole timelines, FxTwitter sees what you read",
         isOn = { it.useFxTwitter },
         set = { s, on -> s.copy(useFxTwitter = on) }
     ),
     SourceOption(
         title = "Nitter servers",
-        summary = "Volunteer servers, often behind a bot check. They see which accounts you read.",
+        summary = "Volunteer servers, they see what you read",
         isOn = { it.useNitter },
         set = { s, on -> s.copy(useNitter = on) }
     ),
     SourceOption(
         title = "Internet Archive",
-        summary = "Older posts the archive saved, each read from X.",
+        summary = "Older posts the archive saved",
         isOn = { it.olderFromArchives },
         set = { s, on -> s.copy(olderFromArchives = on) }
     ),
     SourceOption(
         title = "DuckDuckGo",
-        summary = "Recent posts found by search, each read from X.",
+        summary = "Recent posts found by search",
         isOn = { it.useDuckDuckGo },
         set = { s, on -> s.copy(useDuckDuckGo = on) }
     )

@@ -76,15 +76,16 @@ fun PullIndicator(state: PullToRefreshState, isRefreshing: Boolean, modifier: Mo
             alpha = if (isRefreshing) 1f else (fraction * 2f).coerceIn(0f, 1f)
         }
     ) {
-        // In glass, the disc bends the list under it, with no shadow.
+        // In glass, the disc bends the list under it, no edge (Suite U19). Its shadow is Material's pull
+        // indicator's, PullToRefreshDefaults.Elevation (ElevationTokens.Level2), glass or not.
         val look = LocalGlass.current
         val backdrop = LocalGlassBackdrop.current
         val glass = look != null && backdrop != null
         Surface(
             shape = CircleShape,
             color = if (glass) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = if (glass) 0.dp else 3.dp,
-            modifier = if (glass) Modifier.size(56.dp).glassFloating(backdrop!!, CircleShape, look!!) else Modifier.size(56.dp)
+            shadowElevation = if (glass) 0.dp else com.mtga.app.ui.glass.ElevationTokens.Level2,
+            modifier = if (glass) Modifier.size(56.dp).glassFloating(backdrop!!, CircleShape, look!!, shadowElevation = com.mtga.app.ui.glass.ElevationTokens.Level2) else Modifier.size(56.dp)
         ) {
             Box(contentAlignment = Alignment.Center) {
                 LoadingMark(size = 44.dp, running = isRefreshing, progress = { state.distanceFraction.coerceIn(0f, 1f) })

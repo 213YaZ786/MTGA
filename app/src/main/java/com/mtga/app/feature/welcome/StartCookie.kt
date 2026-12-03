@@ -1,8 +1,6 @@
 package com.mtga.app.feature.welcome
 
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -153,22 +151,25 @@ internal fun StartCookie(
     var centre by remember { mutableStateOf(Offset.Unspecified) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    // The morph, the give and the turn read the theme's expressive spatial springs (Suite U19, 2026-12-03).
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
+    val motionScheme = MaterialTheme.motionScheme
     val morph = remember { Morph(Cookie9Sided, CircleShape) }
     val morphProgress = animateFloatAsState(
         targetValue = if (pressed) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motionScheme.defaultSpatialSpec(),
         label = "startMorph"
     )
     val morphBounds = remember(morph) { morph.calculateBounds().let { Rect(it[0], it[1], it[2], it[3]) } }
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.86f else 1f,
-        animationSpec = spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium),
+        animationSpec = motionScheme.fastSpatialSpec(),
         label = "startScale"
     )
     var turns by remember { mutableIntStateOf(0) }
     val rotation by animateFloatAsState(
         targetValue = turns * 90f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow),
+        animationSpec = motionScheme.slowSpatialSpec(),
         label = "startRotation"
     )
     val containerColor = MaterialTheme.colorScheme.primary

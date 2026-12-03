@@ -1,181 +1,165 @@
 package com.mtga.app.screenshot
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ShapeDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mtga.app.core.link.ClearUrls
-import com.mtga.app.core.link.LinkCleaner
-import com.mtga.app.core.link.LinkWarnings
-import com.mtga.app.ui.component.BoldButton
-import com.mtga.app.ui.component.DialogPane
-import com.mtga.app.ui.component.QuietButton
-import com.mtga.app.ui.component.ZoneSurface
+import com.mtga.app.core.link.LinkExpansion
+import com.mtga.app.core.link.LinkSheet
+import com.mtga.app.navigation.ReadableScroll
+import com.mtga.app.ui.glass.LocalGlass
+import com.mtga.app.ui.glass.glassGround
+import com.mtga.app.ui.glass.rememberGlassLook
+import com.mtga.app.ui.theme.MtgaTheme
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * DRAFT for the user's yes (requests.md point 67), nothing of app/src/main changes: what Expand tells in the link
- * sheet. The sheet is a Dialog, which Robolectric does not draw, so its content is drawn in the same DialogPane the app
- * wraps it in: the host in large type with its registrable domain in bold (LinkWarnings.host), the cleaned address
- * (LinkCleaner, ClearUrls) in its zone, the buttons. LinkSheet's LinkButtons and LinkAction are private, so a FlowRow of
- * the app's own BoldButton and QuietButton stands for them (the warning dots are drawn in the theme's outline).
+ * What Expand tells in the link sheet, drawn by the links kit's own LinkSheet (core/link/LinkSheet.kt; requests.md
+ * point 71: the real composable, no copy). The sheet is a Dialog, a window of its own, so every picture is the window's
+ * (ScreenshotBase's capture with window = true). Its Expand is given the answer of each picture, and tapped through its
+ * own OnClick action, as Compose's testing guide acts on a node found by its text:
+ * https://developer.android.com/develop/ui/compose/testing/interactions
  * Pictures: link_sheet_expand_draft (t.co/abc123 with Expand), link_sheet_expanded_draft (after Expand, the address
  * replaced by https://www.example.com/article, no Expand since example.com is no shortener), link_sheet_no_address_draft
- * ("t.co gives no address"), link_sheet_unreached_draft ("t.co could not be reached"), link_sheet_plain_draft
+ * (the shortener gives no address), link_sheet_unreached_draft (it could not be reached), link_sheet_plain_draft
  * (https://www.example.com/page, no Expand); phone and tablet, light and dark, with _edge_font200 and _edge_narrow.
- * Every line is bodyMedium.
- * Ported from LinkSheet:
- * https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/core/link/LinkSheet.kt#LinkSheet
- * not ported: LinkSheet's state (shown, expanding, nothingMore, the scope and the resolver call), copy and share, the
- * haptics, LinkButtons and its measuring, levelColor and harmonize
+ * As Frontr's dialogs drawn by the app's own composables:
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/DialogLinesScreenshotTest.kt#DialogLinesScreenshotTest
+ * not ported: DialogLinesScreenshotTest's ErrorPanel, DeleteFolderDialog, FolderDialog and Settings pictures (other
+ * dialogs), its onPhone, drawn and shot (captureEdgeWindow below takes their place)
  */
+@OptIn(ExperimentalRoborazziApi::class)
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = android.app.Application::class, sdk = [36])
 class LinkSheetExpandDraftScreenshotTest : ScreenshotBase() {
 
-    @Test
-    fun expand() = capture("link_sheet_expand_draft") { Sheet("https://t.co/abc123", expand = true, line = null) }
+    // t.co is put in the list of shorteners for the test (Shorteners.install): the app reads it from its assets, attached
+    // by MtgaApplication, which these pictures do not run. As Frontr's LinkSheetExpandDraftScreenshotTest#shortenersInPlace,
+    // on JUnit's Before and After:
+    // https://github.com/junit-team/junit4/blob/main/src/main/java/org/junit/Before.java#Before
+    @org.junit.Before
+    fun shortenersInPlace() = com.mtga.app.core.link.Shorteners.install(com.mtga.app.core.link.Shorteners.parse("t.co"))
+
+    // Frontr's LinkSheetExpandDraftScreenshotTest#shortenersOut, the list emptied for the next test:
+    // https://github.com/junit-team/junit4/blob/main/src/main/java/org/junit/Before.java#Before
+    @org.junit.After
+    fun shortenersOut() = com.mtga.app.core.link.Shorteners.install(null)
+
+    private val short = "https://t.co/abc123"
+    private val lands = LinkExpansion.Lands("https://www.example.com/article")
 
     @Test
-    fun expandEdge() = captureEdge("link_sheet_expand_draft") { Sheet("https://t.co/abc123", expand = true, line = null) }
+    fun expand() = capture("link_sheet_expand_draft", window = true) { Sheet(short, lands) }
 
     @Test
-    fun expanded() = capture("link_sheet_expanded_draft") { Sheet("https://www.example.com/article", expand = false, line = null) }
+    fun expandEdge() = captureEdgeWindow("link_sheet_expand_draft") { Sheet(short, lands) }
 
     @Test
-    fun expandedEdge() = captureEdge("link_sheet_expanded_draft") { Sheet("https://www.example.com/article", expand = false, line = null) }
+    fun expanded() = capture("link_sheet_expanded_draft", interact = ::tapExpand, window = true) { Sheet(short, lands) }
 
     @Test
-    fun noAddress() = capture("link_sheet_no_address_draft") { Sheet("https://t.co/abc123", expand = true, line = "t.co gives no address") }
+    fun expandedEdge() = captureEdgeWindow("link_sheet_expanded_draft", interact = ::tapExpand) { Sheet(short, lands) }
 
     @Test
-    fun noAddressEdge() = captureEdge("link_sheet_no_address_draft") { Sheet("https://t.co/abc123", expand = true, line = "t.co gives no address") }
+    fun noAddress() = capture("link_sheet_no_address_draft", interact = ::tapExpand, window = true) {
+        Sheet(short, LinkExpansion.Stays(200))
+    }
 
     @Test
-    fun unreached() = capture("link_sheet_unreached_draft") { Sheet("https://t.co/abc123", expand = true, line = "t.co could not be reached") }
+    fun noAddressEdge() = captureEdgeWindow("link_sheet_no_address_draft", interact = ::tapExpand) {
+        Sheet(short, LinkExpansion.Stays(200))
+    }
 
     @Test
-    fun unreachedEdge() = captureEdge("link_sheet_unreached_draft") { Sheet("https://t.co/abc123", expand = true, line = "t.co could not be reached") }
+    fun unreached() = capture("link_sheet_unreached_draft", interact = ::tapExpand, window = true) {
+        Sheet(short, LinkExpansion.Unreached)
+    }
 
     @Test
-    fun plain() = capture("link_sheet_plain_draft") { Sheet("https://www.example.com/page", expand = false, line = null) }
+    fun unreachedEdge() = captureEdgeWindow("link_sheet_unreached_draft", interact = ::tapExpand) {
+        Sheet(short, LinkExpansion.Unreached)
+    }
 
     @Test
-    fun plainEdge() = captureEdge("link_sheet_plain_draft") { Sheet("https://www.example.com/page", expand = false, line = null) }
+    fun plain() = capture("link_sheet_plain_draft", window = true) { Sheet("https://www.example.com/page", lands) }
 
-    // LinkSheet's pane, with the address on show given instead of the state that finds it.
-    @OptIn(ExperimentalLayoutApi::class)
+    @Test
+    fun plainEdge() = captureEdgeWindow("link_sheet_plain_draft") { Sheet("https://www.example.com/page", lands) }
+
+    // The app's own sheet, its Expand answering [answer] at once.
     @Composable
-    private fun Sheet(shown: String, expand: Boolean, line: String?) {
-        val clean = LinkCleaner.clean(shown)
-        val found = ClearUrls.inspect(shown)
-        val host = LinkWarnings.host(clean)
-        val warnings = LinkWarnings.of(clean, found).sortedByDescending { it.level.ordinal }
-        Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.widthIn(min = 280.dp, max = 560.dp)) {
-                DialogPane {
-                    Column(
-                        Modifier.padding(horizontal = 24.dp, vertical = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        val domain = MaterialTheme.colorScheme.onSurface
-                        val subdomain = MaterialTheme.colorScheme.onSurfaceVariant
-                        Text(
-                            buildAnnotatedString {
-                                if (host == null) append(clean)
-                                else {
-                                    withStyle(SpanStyle(color = subdomain, fontWeight = FontWeight.Normal)) { append(host.subdomain) }
-                                    withStyle(SpanStyle(color = domain, fontWeight = FontWeight.Bold)) { append(host.domain) }
+    private fun Sheet(url: String, answer: LinkExpansion) {
+        LinkSheet(url = url, onDismiss = {}, onOpen = {}, expand = { answer })
+    }
+
+    // Expand through its own OnClick action: no position on screen, no ripple caught mid-way.
+    private fun tapExpand() {
+        compose.onNode(hasText("Expand") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+
+    // ScreenshotBase's captureEdge with the window's capture, since the sheet is a window of its own (onRoot finds two
+    // roots), as AlertDraftScreenshotTest's: 200 % text and a 360 dp phone, by day, qualifiers and font put back after.
+    private fun captureEdgeWindow(name: String, interact: () -> Unit = {}, body: @Composable () -> Unit) {
+        val savedQualifiers = RuntimeEnvironment.getQualifiers()
+        val savedFontScale = RuntimeEnvironment.getFontScale()
+        try {
+            listOf(
+                Triple("font200", "w411dp-h914dp-420dpi", 2f),
+                Triple("narrow", "w360dp-h760dp-xhdpi", 1f)
+            ).forEach { (edge, qualifiers, fontScale) ->
+                RuntimeEnvironment.setQualifiers(qualifiers)
+                RuntimeEnvironment.setFontScale(fontScale)
+                val picture = edgePictures++
+                compose.activity.setContent {
+                    CompositionLocalProvider(LocalInspectionMode provides true) {
+                        MtgaTheme(darkTheme = false, dynamicColor = false) {
+                            val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                            CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                                key(picture) {
+                                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
+                                        ReadableScroll { body() }
+                                    }
                                 }
-                            },
-                            style = MaterialTheme.typography.headlineSmall,
-                            textAlign = TextAlign.Center,
-                            overflow = TextOverflow.Ellipsis,
-                            maxLines = 4,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        warnings.forEach { warning ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Top) {
-                                Box(Modifier.padding(top = 7.dp).size(10.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
-                                Text(
-                                    warning.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier.padding(start = 12.dp)
-                                )
                             }
-                        }
-                        ZoneSurface(shape = ShapeDefaults.Large, modifier = Modifier.fillMaxWidth()) {
-                            SelectionContainer {
-                                Text(
-                                    clean,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 8,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-                                )
-                            }
-                        }
-                        if (line != null) {
-                            Text(
-                                line,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        FlowRow(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            maxItemsInEachRow = 3
-                        ) {
-                            QuietButton(onClick = {}, modifier = Modifier.weight(1f)) { Text("Copy") }
-                            QuietButton(onClick = {}, modifier = Modifier.weight(1f)) { Text("Share") }
-                            if (expand) QuietButton(onClick = {}, modifier = Modifier.weight(1f)) { Text("Expand") }
-                        }
-                        FlowRow(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            maxItemsInEachRow = 2
-                        ) {
-                            QuietButton(onClick = {}, modifier = Modifier.weight(1f)) { Text("Cancel") }
-                            BoldButton(onClick = {}, filled = true, modifier = Modifier.weight(1f)) { Text("Open") }
                         }
                     }
                 }
+                compose.waitForIdle()
+                interact()
+                captureScreenRoboImage("src/test/screenshots/${name}_edge_${edge}.png", roborazziOptions = edgeOptions)
             }
+        } finally {
+            RuntimeEnvironment.setQualifiers(savedQualifiers)
+            if (RuntimeEnvironment.getFontScale() != savedFontScale) RuntimeEnvironment.setFontScale(savedFontScale)
         }
     }
+
+    // ScreenshotBase's pictures counter, for the edge pictures: a key per picture gives each its own saved state.
+    private var edgePictures = 1000
+
+    // ScreenshotBase's options: pixel-perfect, recorded at half size.
+    private val edgeOptions = RoborazziOptions(
+        compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0f),
+        recordOptions = RoborazziOptions.RecordOptions(resizeScale = 0.5)
+    )
 }

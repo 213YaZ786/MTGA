@@ -94,13 +94,17 @@ abstract class ScreenshotBase {
 
     // As captureForDevice: the qualifiers first, then the content set on the activity again; [interact] taps what the
     // picture should show opened, once the screen has settled.
+    // [plain] is Settings' "Glass effects" off, as MainActivity passes settings.glass to rememberGlassLook: the look is
+    // null and every screen is stock Material 3 (Suite U19), drawn on the phone only, as `<name>_plain_phone_*`.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/ScreenshotBase.kt#capture
     protected fun capture(
         name: String,
         interact: () -> Unit = {},
         window: Boolean = false,
+        plain: Boolean = false,
         body: @Composable () -> Unit
     ) {
-        devices.forEach { (device, qualifiers) ->
+        (if (plain) devices.take(1) else devices).forEach { (device, qualifiers) ->
             RuntimeEnvironment.setQualifiers(qualifiers)
             listOf(false, true).forEach { night ->
                 // The activity keeps the saved state of the screen drawn before (a section opened, a scroll): a key per
@@ -109,8 +113,8 @@ abstract class ScreenshotBase {
                 compose.activity.setContent {
                     CompositionLocalProvider(LocalInspectionMode provides true) {
                         MtgaTheme(darkTheme = night, dynamicColor = false) {
-                            // The app's own look, quiet glass, as MainActivity sets it.
-                            val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
+                            // The app's own look, quiet glass, as MainActivity sets it; none when [plain].
+                            val look = rememberGlassLook(MaterialTheme.colorScheme, !plain, quiet = true)
                             CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
                                 key(picture) {
                                     Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
@@ -124,7 +128,7 @@ abstract class ScreenshotBase {
                 }
                 compose.waitForIdle()
                 interact()
-                val path = "src/test/screenshots/${name}_${device}_${if (night) "dark" else "light"}.png"
+                val path = "src/test/screenshots/${name}${if (plain) "_plain" else ""}_${device}_${if (night) "dark" else "light"}.png"
                 if (window) {
                     captureScreenRoboImage(path, roborazziOptions = options)
                 } else {

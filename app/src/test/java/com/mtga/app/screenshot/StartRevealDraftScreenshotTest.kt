@@ -380,7 +380,7 @@ class StartRevealDraftScreenshotTest : ScreenshotBase() {
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(Modifier.height(24.dp))
-                SetupTileGrid(tiles) {}
+                SetupTileGrid(tiles)
                 Spacer(Modifier.height(88.dp))
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }

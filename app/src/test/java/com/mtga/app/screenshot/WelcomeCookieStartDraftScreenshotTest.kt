@@ -278,7 +278,7 @@ private fun WelcomeCookieStartDraft(
                     modifier = Modifier.padding(horizontal = 16.dp)
                 )
                 Spacer(Modifier.height(24.dp))
-                SetupTileGrid(tiles) {}
+                SetupTileGrid(tiles)
                 Spacer(Modifier.height(40.dp))
                 CookieStartDraft(
                     onClick = onStart, description = "Start",

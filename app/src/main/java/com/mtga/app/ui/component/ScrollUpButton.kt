@@ -1,6 +1,7 @@
 package com.mtga.app.ui.component
 
 import androidx.compose.ui.graphics.Color
+import com.mtga.app.ui.glass.ElevationTokens
 import com.mtga.app.ui.glass.glassFloating
 import com.mtga.app.ui.glass.LocalGlassBackdrop
 import com.mtga.app.ui.glass.LocalGlass
@@ -76,8 +77,8 @@ fun FloatingRoundButton(
     text: String? = null
 ) {
     val view = LocalView.current
-    // In glass, it bends what scrolls under it, the icon in the accent, and
-    // no edge nor shadow; otherwise filled, with the edge every action carries.
+    // In glass, it bends what scrolls under it, the icon in the accent, no edge; otherwise
+    // Material's filled container, no border. Its shadow is a FAB's resting one, Level3, both ways.
     val look = LocalGlass.current
     val backdrop = LocalGlassBackdrop.current
     val glass = look != null && backdrop != null
@@ -89,9 +90,8 @@ fun FloatingRoundButton(
         shape = CircleShape,
         color = if (glass) Color.Transparent else MaterialTheme.colorScheme.secondaryContainer,
         contentColor = if (glass) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
-        border = if (glass) null else boldBorder(),
-        shadowElevation = if (glass) 0.dp else 3.dp,
-        modifier = if (glass) modifier.glassFloating(backdrop!!, CircleShape, look!!) else modifier
+        shadowElevation = if (glass) ElevationTokens.Level0 else ElevationTokens.Level3,
+        modifier = if (glass) modifier.glassFloating(backdrop!!, CircleShape, look!!, shadowElevation = ElevationTokens.Level3) else modifier
     ) {
         if (text == null) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {

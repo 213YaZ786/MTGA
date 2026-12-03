@@ -157,7 +157,7 @@ fun AccountsScreen(
         onUnreadable = {
             openWhenClean = false
             haptics.reject()
-            Toast.makeText(context, "Google did not say where this link leads. Open it and copy the page address.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Google hides where this link leads", Toast.LENGTH_SHORT).show()
         }
     )
 
@@ -177,7 +177,7 @@ fun AccountsScreen(
         val text = PastedText.query(clip) { Regex("""(^|[/.])(x|twitter)\.com/""").containsMatchIn(it) }
         if (text.isEmpty()) {
             haptics.reject()
-            Toast.makeText(context, "Nothing to paste. Copy a profile link or a handle first.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Copy a profile link or a handle first", Toast.LENGTH_SHORT).show()
             return
         }
         query = text
@@ -336,7 +336,7 @@ fun AccountsScreen(
                 }
             } else if (trimmed.isNotEmpty() && candidate == null && visible.isEmpty()) {
                 item(key = "invalid") {
-                    Hint("No match. A handle is letters, digits and underscores, 15 at most.")
+                    Hint("Not an X handle")
                 }
             }
 
@@ -358,7 +358,7 @@ fun AccountsScreen(
                 item(key = "folder-empty") {
                     EmptyZone(
                         title = "Nothing in $folder",
-                        message = "File accounts here in Folders.",
+                        message = "File accounts here",
                         actionLabel = "Open Folders",
                         onAction = onOpenFolders,
                         modifier = Modifier.fillParentMaxHeight(0.7f)
@@ -443,11 +443,7 @@ private fun CandidateCard(handle: String, onOpen: () -> Unit, onFollow: () -> Un
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    "Tap to read the profile",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                )
+                // The handle alone, as Frontr's CandidateCard: the card's tap opens the profile, no "Tap to" line.
             }
             BoldButton(onClick = onFollow, filled = true) { Text("Follow") }
         }
@@ -469,7 +465,7 @@ private fun Hint(text: String) {
 private fun EmptyState(modifier: Modifier = Modifier) {
     EmptyZone(
         title = "No accounts yet",
-        message = "Type a handle above.",
+        message = "Type a handle or paste a link",
         icon = MtgaIcons.Person,
         modifier = modifier
     )

@@ -2,7 +2,8 @@ package com.mtga.app.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -12,15 +13,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 /**
- * Material 3, with our own colours and typography.
- *
- * The expressive motion scheme was tried here in 2.7.0 and reverted in 2.7.6.
- * On material3 1.4.0, the version Compose BOM 2026.08.00 ships, the whole
- * expressive surface is marked internal rather than merely experimental, so
- * MaterialExpressiveTheme, MotionScheme and their opt-in annotation cannot be
- * referenced at all: no opt-in makes an internal declaration visible. It was
- * graduated in 1.5.0-alpha15, which this BOM does not contain. Revisit when
- * material3 1.5.0 reaches stable, not before.
+ * Material 3 Expressive, with our own colours and typography and the expressive motion scheme.
  */
 @Composable
 fun MtgaTheme(
@@ -53,7 +46,15 @@ fun MtgaTheme(
 
     val typography = remember(textScale) { MtgaTypography.scaled(textScale) }
 
-    MaterialTheme(colorScheme = colors, typography = typography) {
+    // Material 3 Expressive (Suite U19, 2026-12-03): the theme with its expressive springs.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MaterialTheme.kt#MaterialExpressiveTheme
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+    // Shapes left null: MaterialExpressiveTheme's own Shapes(), as MaterialTheme's before.
+    MaterialExpressiveTheme(
+        colorScheme = colors,
+        motionScheme = MotionScheme.expressive(),
+        typography = typography
+    ) {
         CompositionLocalProvider(LocalDisplayPrefs provides display, content = content)
     }
 }

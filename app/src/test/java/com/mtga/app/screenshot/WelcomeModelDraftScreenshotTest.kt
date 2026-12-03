@@ -88,6 +88,11 @@ class WelcomeModelDraftScreenshotTest : ScreenshotBase() {
     @Test
     fun now() = capture("welcome_model_now") { WelcomeContent(firstRun, reopened = false, onStart = {}) }
 
+    // The real guide, "Glass effects" off: stock Material 3 (Suite U19); now with ScreenshotBase's plain, as Frontr's
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/WelcomeScreenshotTest.kt#firstRunPlain
+    @Test
+    fun nowPlain() = capture("welcome_model_now", plain = true) { WelcomeContent(firstRun, reopened = false, onStart = {}) }
+
     @Test
     fun draft() = capture("welcome_model_draft") { WelcomeContentDraft(draftRun, reopened = false, onStart = {}) }
 
@@ -100,7 +105,7 @@ class WelcomeModelDraftScreenshotTest : ScreenshotBase() {
 }
 
 @Composable
-private fun WelcomeContentDraft(tiles: List<SetupTile>, reopened: Boolean, onStart: () -> Unit, onExplain: (SetupTile) -> Unit = {}) {
+private fun WelcomeContentDraft(tiles: List<SetupTile>, reopened: Boolean, onStart: () -> Unit) {
     val steps = tiles
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -122,7 +127,7 @@ private fun WelcomeContentDraft(tiles: List<SetupTile>, reopened: Boolean, onSta
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
             Spacer(Modifier.height(24.dp))
-            SetupTileGrid(steps, onExplain)
+            SetupTileGrid(steps)
 
             Spacer(Modifier.height(32.dp))
             val ready = steps.requiredDone()

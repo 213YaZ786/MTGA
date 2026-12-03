@@ -1,12 +1,13 @@
 package com.mtga.app.feature.diagnostics
 
-import com.mtga.app.ui.component.FloatingTopBar
+import com.mtga.app.ui.component.FloatingFrame
+import com.mtga.app.ui.component.FloatingTop
+import com.mtga.app.ui.component.navigationBarBottom
 import com.mtga.app.R
 import androidx.compose.ui.res.pluralStringResource
-import com.mtga.app.ui.component.pageCanScroll
 import com.mtga.app.ui.component.PageGutter
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.mtga.app.ui.component.ZoneAlertDialog
 import com.mtga.app.ui.component.ZoneSurface
@@ -20,7 +21,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.graphicsLayer
-import com.mtga.app.ui.component.plus
 import com.mtga.app.ui.component.BoldButton
 import com.mtga.app.navigation.LocalReadableInset
 import androidx.compose.foundation.background
@@ -36,18 +36,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import com.mtga.app.ui.component.BoldIconButton
 import com.mtga.app.ui.component.GlassSwitch
 import com.mtga.app.ui.component.QuietButton
 import androidx.compose.material3.ShapeDefaults
-import com.mtga.app.ui.component.BarTitle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -71,7 +67,18 @@ import com.mtga.app.ui.component.relativeTime
 import com.mtga.app.ui.icon.MtgaIcons
 import org.koin.androidx.compose.koinViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * The servers MTGA reads through, each checked, and the list they come from.
+ *
+ * Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+ * as MTGA's Search page took it in requests.md point 72 (point 74 here), on this page's previous version
+ * https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/feature/diagnostics/DiagnosticsScreen.kt#DiagnosticsScreen
+ * and the frame https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/FloatingPane.kt#FloatingFrame
+ * The bare title pinned in FloatingFrame's top, no bar and no back arrow (the system back leaves the page). The bar's
+ * Re-check and Add instance become the page's first row. [onBack] stays for the NavHost.
+ * not ported: SearchScreen's field, hint, results and media viewer (a search's own, this page has none)
+ * not ported: FloatingFrame, headerNow, edgeStrength, onPostScroll (the kit's frame in MTGA, called as it is, never copied)
+ */
 @Composable
 fun DiagnosticsScreen(
     onBack: () -> Unit,
@@ -82,84 +89,18 @@ fun DiagnosticsScreen(
     val clipboard = LocalClipboardManager.current
     var showAddDialog by remember { mutableStateOf(false) }
 
-    // The bar folds away going down and returns going up, the list full screen.
-    // A page that fits does not fold it (pageCanScroll, read at each drag).
-    val listState = rememberLazyListState()
-    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(canScroll = { pageCanScroll(listState) })
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        // The page's ground is painted under the whole app, see MainActivity.
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        topBar = {
-            // The floating bar, as FeedScreen and FoldersScreen use it: no band behind it, the list fades under it.
-            FloatingTopBar(
-                scrollBehavior = scrollBehavior,
-                title = { BarTitle("Connection check") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(MtgaIcons.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = { showAddDialog = true }) {
-                        Icon(MtgaIcons.Add, contentDescription = "Add instance")
-                    }
-                    // Disabled while the servers are checked: the ring in the banner shows the work.
-                    IconButton(onClick = viewModel::refresh, enabled = !state.probing) {
-                        Icon(MtgaIcons.Refresh, contentDescription = "Re-check")
-                    }
-                }
-            )
-        }
-    ) { padding ->
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = PageGutter + LocalReadableInset.current,
-                end = PageGutter + LocalReadableInset.current,
-                top = 16.dp,
-                bottom = 16.dp
-            ).plus(padding),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item { OverallBanner(state) }
-
-            item(key = "list") {
-                ListCard(
-                    status = listStatus,
-                    count = state.rows.count { it.instance.builtIn },
-                    onUpdate = viewModel::updateList
-                )
-            }
-
-            items(state.rows, key = { it.instance.id }) { row ->
-                InstanceCard(
-                    row = row,
-                    onToggle = { viewModel.setEnabled(row.instance.id, it) },
-                    onMoveUp = { viewModel.move(row.instance.id, -1) },
-                    onMoveDown = { viewModel.move(row.instance.id, 1) },
-                    onRemove = { viewModel.remove(row.instance.id) }
-                )
-            }
-
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BoldButton(onClick = {
-                        clipboard.setText(AnnotatedString(viewModel.report()))
-                    }) { Text("Copy report") }
-                    BoldButton(
-                        onClick = viewModel::resetFromList,
-                        enabled = !listStatus.updating
-                    ) { Text("Reset from list") }
-                }
-            }
-
-            // The opening paragraph about Nitter is gone (requests.md point 62): the connection check starts on its results.
-            // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/diagnostics/DiagnosticsScreen.kt#DiagnosticsScreen
-        }
-    }
+    DiagnosticsContent(
+        state = state,
+        listStatus = listStatus,
+        onRefresh = viewModel::refresh,
+        onAdd = { showAddDialog = true },
+        onUpdateList = viewModel::updateList,
+        onToggle = viewModel::setEnabled,
+        onMove = viewModel::move,
+        onRemove = viewModel::remove,
+        onCopyReport = { clipboard.setText(AnnotatedString(viewModel.report())) },
+        onResetFromList = viewModel::resetFromList
+    )
 
     if (showAddDialog) {
         AddInstanceDialog(
@@ -169,6 +110,98 @@ fun DiagnosticsScreen(
                 showAddDialog = false
             }
         )
+    }
+}
+
+/**
+ * [DiagnosticsScreen] without its view model: the same title, actions, banner and servers, drawn from what it is
+ * given, so the screenshot test draws the real page. State hoisting of SearchScreen, as MTGA's SearchContent:
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun DiagnosticsContent(
+    state: DiagnosticsUiState,
+    listStatus: InstancePool.ListStatus,
+    onRefresh: () -> Unit,
+    onAdd: () -> Unit,
+    onUpdateList: () -> Unit,
+    onToggle: (String, Boolean) -> Unit,
+    onMove: (String, Int) -> Unit,
+    onRemove: (String) -> Unit,
+    onCopyReport: () -> Unit,
+    onResetFromList: () -> Unit
+) {
+    // "Connection check" bare and pinned in FloatingFrame's top, as Search's title; the servers scroll under it and fade.
+    val listState = rememberLazyListState()
+    FloatingFrame(
+        bottom = navigationBarBottom(),
+        scroll = listState,
+        softEdge = true,
+        top = { FloatingTop("Connection check") }
+    ) { padding ->
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            // Horizontal padding rather than a narrower list, so a drag in
+            // the margins of a wide window scrolls too. One side gutter, PageGutter, set once here.
+            contentPadding = PaddingValues(
+                start = PageGutter + LocalReadableInset.current,
+                end = PageGutter + LocalReadableInset.current,
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 16.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // The bar's two actions, now the page's first row; a flow, so they wrap at 200 % text instead of being cut.
+            item(key = "actions") {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    // Disabled while the servers are checked: the ring in the banner shows the work.
+                    BoldButton(onClick = onRefresh, enabled = !state.probing) { Text("Check again") }
+                    BoldButton(onClick = onAdd) { Text("Add a server") }
+                }
+            }
+
+            item { OverallBanner(state) }
+
+            item(key = "list") {
+                ListCard(
+                    status = listStatus,
+                    count = state.rows.count { it.instance.builtIn },
+                    onUpdate = onUpdateList
+                )
+            }
+
+            items(state.rows, key = { it.instance.id }) { row ->
+                InstanceCard(
+                    row = row,
+                    onToggle = { onToggle(row.instance.id, it) },
+                    onMoveUp = { onMove(row.instance.id, -1) },
+                    onMoveDown = { onMove(row.instance.id, 1) },
+                    onRemove = { onRemove(row.instance.id) }
+                )
+            }
+
+            item {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    BoldButton(onClick = onCopyReport) { Text("Copy report") }
+                    BoldButton(
+                        onClick = onResetFromList,
+                        enabled = !listStatus.updating
+                    ) { Text("Reset from list") }
+                }
+            }
+
+            // The opening paragraph about Nitter is gone (requests.md point 62): the connection check starts on its results.
+        }
     }
 }
 
@@ -186,22 +219,22 @@ private fun healthyLine(state: DiagnosticsUiState): String {
         .mapNotNull { it.health?.latencyMillis }
         .minOrNull()
     val latency = best?.let { ", fastest $it ms" }.orEmpty()
-    return "$working of $enabled servers responding$latency."
+    return "$working of $enabled servers responding$latency"
 }
 
 @Composable
 private fun OverallBanner(state: DiagnosticsUiState) {
     val (headline, detail) = when {
         state.rows.isEmpty() ->
-            "No servers yet" to "The server list has not arrived. Update it below."
+            "No servers yet" to "Update the list below"
         state.probing && state.rows.none { it.health?.lastCheckedAt != null } ->
-            "Checking servers" to "Measuring how each server responds."
+            "Checking servers" to "Measuring each server"
         state.anyHealthy ->
             "Reading works" to healthyLine(state)
         state.allChecked ->
-            "No server is reachable" to "Every server failed its last check. Details below."
+            "No server is reachable" to "Every server failed its last check"
         else ->
-            "Not checked yet" to "Tap refresh to check each server."
+            "Not checked yet" to "Check again to measure each server"
     }
 
     // The ring over the check comes in and leaves as the pull's does (animateRing in PullIndicator.kt, from MBProgressHUD's
@@ -287,7 +320,8 @@ private fun InstanceCard(
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 StatusDot(status)
-                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                // A gap before the switch too, so a long server name never touches it.
+                Column(Modifier.padding(start = 12.dp, end = 12.dp).weight(1f)) {
                     Text(row.instance.label, style = MaterialTheme.typography.titleMedium)
                     Text(
                         statusLine(status, row),
@@ -305,7 +339,8 @@ private fun InstanceCard(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(top = 8.dp)
                 )
-                Text(
+                // An empty explanation draws nothing, as EmptyZone's message.
+                if (presentation.explanation.isNotBlank()) Text(
                     presentation.explanation,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -417,7 +452,7 @@ private fun AddInstanceDialog(
                     placeholder = { Text("optional") }
                 )
                 Text(
-                    "MTGA only talks to instances over https.",
+                    "https only",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -474,7 +509,7 @@ private fun ListCard(status: InstancePool.ListStatus, count: Int, onUpdate: () -
             Text(
                 when {
                     status.updating -> "Updating from the Nitter wiki"
-                    age == null -> "Not fetched yet. It comes from the Nitter wiki."
+                    age == null -> "Not fetched yet"
                     age.isEmpty() || age == "now" ->
                         pluralStringResource(R.plurals.wiki_servers_now, count, count)
                     else -> pluralStringResource(R.plurals.wiki_servers_ago, count, count, age)

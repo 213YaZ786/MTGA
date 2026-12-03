@@ -1,30 +1,27 @@
 package com.mtga.app.feature.post
 
-import com.mtga.app.ui.component.ZoneSurface
 import com.mtga.app.R
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.graphics.Color
 import com.mtga.app.ui.component.RejectOnFailure
-import com.mtga.app.ui.component.pageCanScroll
 import androidx.compose.foundation.lazy.LazyListState
 import com.mtga.app.ui.component.LoadingMark
 import com.mtga.app.ui.component.plus
 import com.mtga.app.ui.component.BoldButton
+import com.mtga.app.ui.component.BoldIconButton
+import com.mtga.app.ui.component.FloatingFrame
+import com.mtga.app.ui.component.PageGutter
+import com.mtga.app.ui.component.StatsRow
+import com.mtga.app.ui.component.navigationBarBottom
 import com.mtga.app.navigation.LocalReadableInset
-import com.mtga.app.ui.component.BarTitle
-import com.mtga.app.ui.component.FloatingTopBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.mtga.app.ui.component.PostCard
 import com.mtga.app.core.common.present
 import com.mtga.app.core.common.ChallengeKind
 import com.mtga.app.core.common.AppError
-import androidx.compose.material3.TextButton
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.layout.size
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -40,13 +37,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,7 +87,6 @@ import java.time.format.FormatStyle
  * profile in the app, links open the real URL, and sharing uses the x.com
  * address so the recipient needs nothing special to open it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostDetailScreen(
     id: String,
@@ -115,88 +106,102 @@ fun PostDetailScreen(
 
     val post = state.post
 
-    // The bar folds away going down and returns only at the list's top, so it never covers the replies, the list
-    // full screen. A page that fits does not fold it (pageCanScroll, read at each drag).
-    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/AppBar.kt#exitUntilCollapsedScrollBehavior
-    // not ported: exitUntilCollapsedScrollBehavior (Material 3's TopAppBarDefaults function is called as it is)
+    // No top capsule (requests.md point 72): the system back returns, Share and Copy link are among the post's own
+    // buttons. The page's ground is painted under the whole app, see MainActivity; the list scrolls full screen, its
+    // top edge fading under the status bar as FloatingFrame's softEdge does for SettingsScreen and SearchScreen.
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
+    // (its Scaffold and FloatingTopBar left out; onBack stays in the route's signature).
     val listState = rememberLazyListState()
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(canScroll = { pageCanScroll(listState) })
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        // The page's ground is painted under the whole app, see MainActivity.
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        topBar = {
-            FloatingTopBar(
-                scrollBehavior = scrollBehavior,
-                title = { BarTitle("Post") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(MtgaIcons.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (post != null) {
-                        IconButton(onClick = { share(context, viewModel.shareLink(post)) }) {
-                            Icon(MtgaIcons.Share, contentDescription = "Share")
-                        }
-                    }
-                }
+    Box(Modifier.fillMaxSize()) {
+        when {
+            post != null -> PostPage(
+                listState = listState,
+                post = post,
+                thread = state.thread,
+                onOpenProfile = onOpenProfile,
+                onOpenHashtag = onOpenHashtag,
+                onOpenPost = onOpenPost,
+                onRetry = viewModel::retryThread,
+                onVerify = viewModel::verify,
+                shareLink = viewModel.shareLink(post)
             )
-        }
-    ) { padding ->
-        Box(Modifier.fillMaxSize()) {
-            when {
-                post != null -> ConversationView(
-                    listState = listState,
-                    contentPadding = padding,
-                    post = post,
-                    thread = state.thread,
-                    onOpenProfile = onOpenProfile,
-                    onOpenHashtag = onOpenHashtag,
-                    onOpenPost = onOpenPost,
-                    onRetry = viewModel::retryThread,
-                    onVerify = viewModel::verify,
-                    shareLink = viewModel.shareLink(post)
-                )
-                state.missing -> {
-                    val error = (state.thread as? ThreadState.Failed)?.error
-                    val noAuthor = error as? AppError.AuthorUnknown
-                    if (noAuthor != null) {
-                        AuthorUnknownPanel(
-                            error = noAuthor,
-                            onOpenOnX = {
-                                LinkRouter.openOutside(context, "https://x.com/i/web/status/${noAuthor.postId}")
-                            },
-                            onRetry = viewModel::reload,
-                            modifier = Modifier.align(Alignment.Center)
-                        )
-                    } else {
-                        Text(
-                            // The server's own reason when it gave one, a deletion or
-                            // a suspension, rather than a guess.
-                            (error as? AppError.PostUnavailable)
-                                ?.present()?.let { "${it.headline}. ${it.explanation}" }
-                                ?: "This post can't be shown. It may have been deleted, and it is not saved on this phone.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.align(Alignment.Center).padding(32.dp)
-                        )
-                    }
+            state.missing -> {
+                val error = (state.thread as? ThreadState.Failed)?.error
+                val noAuthor = error as? AppError.AuthorUnknown
+                if (noAuthor != null) {
+                    AuthorUnknownPanel(
+                        error = noAuthor,
+                        onOpenOnX = {
+                            LinkRouter.openOutside(context, "https://x.com/i/web/status/${noAuthor.postId}")
+                        },
+                        onRetry = viewModel::reload,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                } else {
+                    Text(
+                        // The server's own reason when it gave one, a deletion or
+                        // a suspension, rather than a guess.
+                        // The headline, then its one line under it.
+                        (error as? AppError.PostUnavailable)
+                            ?.present()?.let { "${it.headline}\n${it.explanation}" }
+                            ?: "This post can't be shown\nNot saved on this phone",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center).padding(32.dp)
+                    )
                 }
-                else -> LoadingMark(Modifier.align(Alignment.Center), size = 96.dp)
             }
+            else -> LoadingMark(Modifier.align(Alignment.Center), size = 96.dp)
         }
     }
 }
 
 /**
- * The post in the middle of its conversation: what it answers above, then
- * the post itself in full, the author's own thread, and the replies.
+ * The page itself, the screen's pieces over data handed in (the screenshot test draws it with fixed data): the frame
+ * with its soft top edge under the status bar, then the conversation. The frame is the one SearchScreen uses.
+ * Frontr's PostPage (PostDetailScreen.kt, the same file cited above); MTGA keeps its hashtags and the bot check a
+ * person can pass ([onVerify]).
  */
 @Composable
-private fun ConversationView(
+internal fun PostPage(
+    listState: LazyListState,
+    post: Post,
+    thread: ThreadState,
+    onOpenProfile: (String) -> Unit,
+    onOpenHashtag: (String) -> Unit,
+    onOpenPost: (Post) -> Unit,
+    onRetry: () -> Unit,
+    onVerify: (AppError.ChallengeRequired) -> Unit,
+    shareLink: String
+) {
+    FloatingFrame(
+        bottom = navigationBarBottom(),
+        scroll = listState,
+        softEdge = true,
+        top = {}
+    ) { padding ->
+        ConversationView(
+            listState = listState,
+            contentPadding = padding,
+            post = post,
+            thread = thread,
+            onOpenProfile = onOpenProfile,
+            onOpenHashtag = onOpenHashtag,
+            onOpenPost = onOpenPost,
+            onRetry = onRetry,
+            onVerify = onVerify,
+            shareLink = shareLink
+        )
+    }
+}
+
+/**
+ * The post in the middle of its conversation: what it answers above, then
+ * the post itself in full, the author's own thread, and the replies. Internal so a screenshot test draws it.
+ */
+@Composable
+internal fun ConversationView(
     listState: LazyListState,
     contentPadding: PaddingValues,
     post: Post,
@@ -247,9 +252,13 @@ private fun ConversationView(
         // margins of a wide window scrolls too.
         contentPadding = PaddingValues(
             start = LocalReadableInset.current,
-            end = LocalReadableInset.current
+            end = LocalReadableInset.current,
+            top = PageGutter
         ).plus(contentPadding)
     ) {
+        // The cards of earlier posts carry their own margin; the post, the heading and the replies' states sit on the
+        // page's gutter, so one line runs down the screen.
+        val gutter = Modifier.padding(horizontal = PageGutter)
         val ancestors = conversation?.ancestors.orEmpty()
         if (ancestors.isNotEmpty()) {
             item(key = "earlier") { SectionLabel("Earlier in the conversation") }
@@ -258,6 +267,7 @@ private fun ConversationView(
 
         item(key = "main") {
             PostBody(
+                modifier = gutter,
                 post = post,
                 showCounts = settings.showCounts,
                 onOpenProfile = onOpenProfile,
@@ -273,12 +283,12 @@ private fun ConversationView(
             items(continuation, key = { "t" + it.id }) { ReplyCard(it) }
         }
 
-        item(key = "replieslabel") { SectionLabel("Replies") }
-
+        // One heading per state (ui-rules 25): the count of replies over the replies, or the state's own words
+        // centred in the space left, as FeedScreen's empty item (fillParentMaxHeight).
         when (thread) {
             ThreadState.Loading -> item(key = "loading") {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    modifier = Modifier.fillParentMaxHeight(0.5f).fillMaxWidth().padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -290,12 +300,12 @@ private fun ConversationView(
             is ThreadState.Failed -> item(key = "failed") {
                 val presentation = thread.error.present()
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    modifier = gutter.fillParentMaxHeight(0.5f).fillMaxWidth().padding(horizontal = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)
                 ) {
-                    // A saved post that is gone from X: say so plainly. There
-                    // are no replies to fetch and retrying changes nothing.
+                    // A saved post that is gone from X: say so plainly.
+                    // There are no replies to fetch and retrying changes nothing.
                     val gone = thread.error as? AppError.PostUnavailable
                     Text(
                         if (gone != null) "No longer available on X" else "Replies couldn't be loaded",
@@ -319,17 +329,22 @@ private fun ConversationView(
 
             is ThreadState.Ready -> {
                 val chains = thread.conversation.replies
-                if (chains.isEmpty()) {
-                    item(key = "noreplies") {
+                if (chains.isEmpty()) item(key = "noreplies") {
+                    Box(Modifier.fillParentMaxHeight(0.5f).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            "No replies yet.",
-                            style = MaterialTheme.typography.bodyMedium,
+                            "No replies yet",
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(24.dp)
+                            textAlign = TextAlign.Center
                         )
                     }
                 } else {
+                    // The heading once: X's own count when the counts are shown and it is known, else the replies here.
+                    val loaded = chains.sumOf { it.size }
+                    val count = post.stats?.replies?.takeIf { settings.showCounts && it >= loaded } ?: loaded
+                    item(key = "replieslabel") {
+                        SectionLabel(pluralStringResource(R.plurals.post_replies, count, compactCount(count)))
+                    }
                     chains.forEachIndexed { chainIndex, chain ->
                         chain.forEachIndexed { index, reply ->
                             item(key = "r$chainIndex-${reply.id}") {
@@ -365,6 +380,7 @@ private fun SectionLabel(text: String) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PostBody(
+    modifier: Modifier = Modifier,
     post: Post,
     showCounts: Boolean,
     onOpenProfile: (String) -> Unit,
@@ -376,16 +392,9 @@ private fun PostBody(
     val uriHandler = LocalUriHandler.current
     val downloader: MediaDownloader = koinInject()
 
-    // The same zone a post gets in a list, so the opened post reads as the
-    // same object, only larger.
-    ZoneSurface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = ShapeDefaults.ExtraLarge
-    ) {
+    // The post straight on the page (point 72): it is no tap target as a whole, so no zone around it.
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+        modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         post.contextLine()?.let { ContextLine(it, icon = if (post.isPinned) MtgaIcons.Pin else null) }
@@ -393,8 +402,7 @@ private fun PostBody(
         Surface(
             onClick = { onOpenProfile(post.authorHandle) },
             shape = ShapeDefaults.Large,
-            // See through: this is a tap target on the zone, not a second
-            // card inside the first one.
+            // See through: this is a tap target on the page, not a card.
             color = Color.Transparent,
             contentColor = MaterialTheme.colorScheme.onSurface
         ) {
@@ -412,8 +420,10 @@ private fun PostBody(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    // The full date where Frontr keeps its time, after the handle and a comma; it wraps rather than
+                    // being cut, a full date being long at 200 %.
                     Text(
-                        "@${post.authorHandle}",
+                        "@${post.authorHandle}" + fullDate(post.publishedAtMillis)?.let { ", $it" }.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -469,32 +479,39 @@ private fun PostBody(
             SelectionContainer { NoteBlock(note, text = noteText) }
         }
 
-        fullDate(post.publishedAtMillis)?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        post.stats?.takeIf { showCounts }?.let { stats ->
-            StatsLine(stats)
-        }
-
+        // One row (point 72): the feed card's StatsRow, called as it is, without the replies, whose count heads the
+        // replies under it. As Frontr's PostDetailScreen PostBody row over
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#StatsRow
+        // not ported: StatsRow (MTGA's own lives in ui/component/PostCard.kt and is called here as it is)
+        // The counts on the start side, three round actions on the end side; when the line is full the actions drop under
+        // the counts, still at the end (the weighted item takes the rest of its line). The replies follow 16 dp under it.
         val url = xUrl(post)
         FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
-            // Straight to X or a browser. Through the app's own link handler
-            // this would land back on this screen.
-            BoldButton(onClick = { LinkRouter.openOutside(context, url) }, filled = true) { Text("Open on X") }
-            // Share and copy follow the reader's choice, x.com or Nitter.
-            BoldButton(onClick = { share(context, shareLink) }) { Text("Share") }
-            BoldButton(onClick = { copy(context, shareLink) }) { Text("Copy link") }
+            post.stats?.takeIf { showCounts }?.copy(replies = null)?.let { StatsRow(it) }
+            Row(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Share and copy follow the reader's choice, x.com or Nitter.
+                BoldIconButton(onClick = { share(context, shareLink) }) {
+                    Icon(MtgaIcons.Share, contentDescription = "Share")
+                }
+                // Straight to X or a browser. Through the app's own link handler
+                // this would land back on this screen.
+                BoldIconButton(onClick = { LinkRouter.openOutside(context, url) }) {
+                    Icon(MtgaIcons.Globe, contentDescription = "Open on X")
+                }
+                BoldIconButton(onClick = { copy(context, shareLink) }) {
+                    Icon(MtgaIcons.Link, contentDescription = "Copy link")
+                }
+            }
         }
-    }
     }
 }
 
@@ -502,6 +519,8 @@ private fun PostBody(
  * Every count the source gave, spelled out. Counts it did not give are not guessed.
  * https://github.com/bluesky-social/social-app/blob/main/src/screens/PostThread/components/ThreadItemAnchor.tsx#ThreadItemAnchor
  * one item per count in a wrapping row, each with its word kept on one line; its line above (a.border_t) is not taken.
+ * not ported: ThreadItemAnchor (Bluesky's whole anchor post; only its plural counts are taken here)
+ * The page no longer calls it (point 72, as Frontr's StatsLine); CountsDraftScreenshotTest still draws it.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -530,11 +549,9 @@ internal fun StatsLine(stats: PostStats) {
     }
 }
 
-/** The post on x.com, which anyone can open. Falls back to the source permalink. */
 /**
- * A link with only the post number and no author MTGA can find. Says why,
- * and offers what actually helps: X itself, or a second try when X was asked
- * and did not answer. The fix in Settings is named in the text.
+ * A link with only the post number and no author MTGA can find: the headline, its one line when there is one, and
+ * what actually helps: X itself, or a second try when X was asked and did not answer.
  */
 @Composable
 private fun AuthorUnknownPanel(
@@ -554,7 +571,7 @@ private fun AuthorUnknownPanel(
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center
         )
-        Text(
+        if (presentation.explanation.isNotBlank()) Text(
             presentation.explanation,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

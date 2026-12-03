@@ -96,7 +96,7 @@ fun ChallengeOverlay(solver: ChallengeSolver = koinInject()) {
                             color = MaterialTheme.colorScheme.inverseOnSurface
                         )
                         Text(
-                            "Checking access to ${current.host}",
+                            "Checking access to X",
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -124,7 +124,7 @@ private fun InteractiveCheck(task: ChallengeSolver.Task, solver: ChallengeSolver
                     Column(Modifier.weight(1f)) {
                         Text("Quick check", style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "${task.host} wants to make sure a real person is reading. This closes by itself once done.",
+                            "Closes by itself once done",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

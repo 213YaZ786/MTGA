@@ -66,17 +66,7 @@ fun FolderDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (creating) {
-                    // 0.6.51 of LinkedOut said here that a folder disappears
-                    // with its last account. It has not since folders got
-                    // their own file, and the sentence made people afraid to
-                    // empty one.
-                    Text(
-                        "An empty folder stays until you delete it in Accounts, Folders.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-                    )
+                    // The name field alone, as Frontr's FolderDialog: no sentence above it (requests.md point 71).
                     DialogNameField(nameState, "Folder name", onDone = { if (name.isNotBlank()) onSelect(name.trim()) })
                 } else {
                     everything?.let { Choice(it, selected == null) { onSelect(null) } }

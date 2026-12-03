@@ -1,0 +1,149 @@
+package com.mtga.app.screenshot
+
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.mtga.app.core.model.Conversation
+import com.mtga.app.core.model.Post
+import com.mtga.app.core.model.PostKind
+import com.mtga.app.core.model.PostStats
+import com.mtga.app.core.model.VerifiedType
+import com.mtga.app.di.appModule
+import com.mtga.app.feature.post.PostPage
+import com.mtga.app.feature.post.ThreadState
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.android.ext.koin.androidContext
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * A post's own page as PostDetailScreen draws it (requests.md point 72): the real PostPage over fixed data, with no top
+ * capsule, the post straight on the page, its counts and three round actions in one row, the heading "N replies" once,
+ * then the replies. Four states, each on a phone and a tablet by day and by night, then at 200 % text and on a 360 dp
+ * phone: post_page_short (a short post and two replies), post_page_thread (what it answers, the author's thread, a long
+ * text and three chains), post_page_none ("No replies yet"), post_page_loading. Koin is started with the app's module,
+ * since the page asks for the downloader and the settings.
+ * Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#PostPageScreenshotTest
+ * not ported: Frontr's comment tree (CommentLine, loadingMore, failedMore: X's replies come as chains of cards here),
+ * withCommentsPlain (PagesPlainScreenshotTest draws the page with glass off), wrapEdge (captureEdge's 360 dp at 200 %
+ * is not drawn; the 360 dp and the 200 % pictures show the row wrapping)
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = android.app.Application::class, sdk = [36])
+class PostPageScreenshotTest : ScreenshotBase() {
+
+    @Before
+    fun startKoinOnce() {
+        startKoin {
+            androidContext(compose.activity.applicationContext)
+            modules(appModule)
+        }
+    }
+
+    @After
+    fun stopKoinAgain() = stopKoin()
+
+    private fun post(id: String, handle: String, name: String, text: String, hoursAgo: Int, stats: PostStats?, kind: PostKind = PostKind.ORIGINAL) = Post(
+        id = id,
+        authorHandle = handle,
+        authorName = name,
+        text = text,
+        publishedAtMillis = FIXED_NOW - hoursAgo * 60 * 60 * 1000L,
+        permalink = "https://x.com/$handle/status/$id",
+        kind = kind,
+        relatedHandle = if (kind == PostKind.REPLY) "NASA" else null,
+        stats = stats
+    )
+
+    private val short = post(
+        "1850000000000000031", "NASA", "NASA",
+        "Liftoff! The crew is on its way to the station.", 2,
+        PostStats(replies = 128, reposts = 412, likes = 9_300, views = 58_000)
+    ).copy(verified = VerifiedType.BLUE)
+
+    private val long = post(
+        "1850000000000000032", "NASA", "NASA",
+        "Today two astronauts stepped outside the station for six hours and twelve minutes. They replaced the pump on the " +
+            "cooling loop that failed in March, routed two new cables to the science platform, and photographed the " +
+            "radiator panels for the engineers on the ground. The new pump was switched on before they came back inside, " +
+            "and the loop held its pressure through the night. Thank you to every team that made the day possible.",
+        3, PostStats(replies = 2_431, reposts = 18_200, likes = 145_000, views = 4_100_000)
+    ).copy(verified = VerifiedType.BLUE)
+
+    private val before = post("1850000000000000030", "NASA", "NASA", "Tomorrow at 13:00 UTC: two astronauts step outside to replace a pump.", 26, PostStats(replies = 41, reposts = 97, likes = 2_100))
+    private val after = post("1850000000000000033", "NASA", "NASA", "The replay is up on our page, with every step explained.", 2, PostStats(replies = 12, reposts = 40, likes = 800))
+
+    private fun reply(id: String, handle: String, name: String, text: String, hoursAgo: Int, likes: Int) =
+        post(id, handle, name, text, hoursAgo, PostStats(replies = 1, reposts = 0, likes = likes), PostKind.REPLY)
+
+    private val replies = listOf(
+        listOf(reply("1850000000000000041", "marie_k", "Marie K", "Watched it live with my class, they loved every minute.", 1, 30)),
+        listOf(
+            reply("1850000000000000042", "ada_l", "Ada L", "How long did the pump swap itself take?", 1, 12),
+            reply("1850000000000000043", "NASA", "NASA", "About two hours of the six, the rest was cables and photos.", 1, 64)
+        ),
+        listOf(reply("1850000000000000044", "a_very_long_handle", "Somebody With A Very Long Display Name Indeed", "Incredible work from everyone involved.", 2, 5))
+    )
+
+    private fun ready(main: Post, ancestors: List<Post>, continuation: List<Post>, chains: List<List<Post>>) = ThreadState.Ready(
+        Conversation(ancestors = ancestors, main = main, continuation = continuation, replies = chains, host = "api.fxtwitter.com")
+    )
+
+    private val shortReady = ready(short, emptyList(), emptyList(), replies.take(2))
+    private val threadReady = ready(long, listOf(before), listOf(after), replies)
+    // The "none" page's post carries 0 replies, so its counts agree with the line where the replies would be.
+    private val noneShown = short.copy(stats = PostStats(replies = 0, reposts = 3, likes = 40))
+    private val noneReady = ready(noneShown, emptyList(), emptyList(), emptyList())
+
+    @Composable
+    private fun Page(thread: ThreadState, shown: Post) {
+        PostPage(
+            listState = rememberLazyListState(),
+            post = shown,
+            thread = thread,
+            onOpenProfile = {},
+            onOpenHashtag = {},
+            onOpenPost = {},
+            onRetry = {},
+            onVerify = {},
+            shareLink = shown.permalink
+        )
+    }
+
+    @Test
+    fun shortPost() = capture("post_page_short") { Page(shortReady, short) }
+
+    @Test
+    fun thread() = capture("post_page_thread") { Page(threadReady, long) }
+
+    @Test
+    fun none() = capture("post_page_none") { Page(noneReady, noneShown) }
+
+    // The feathers fall for ever while the replies load, so the page never idles: the test clock is held, as
+    // HoldMenuCloseDraftScreenshotTest holds it (mainClock.autoAdvance = false), and the mark drawn at its first frame.
+    // https://developer.android.com/develop/ui/compose/testing/synchronization#disable-autosync
+    @Test
+    fun loading() {
+        compose.mainClock.autoAdvance = false
+        try {
+            capture("post_page_loading") { Page(ThreadState.Loading, short) }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    @Test
+    fun shortEdge() = captureEdge("post_page_short") { Page(shortReady, short) }
+
+    @Test
+    fun threadEdge() = captureEdge("post_page_thread") { Page(threadReady, long) }
+
+    @Test
+    fun noneEdge() = captureEdge("post_page_none") { Page(noneReady, noneShown) }
+}

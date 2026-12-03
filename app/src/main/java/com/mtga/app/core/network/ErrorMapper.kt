@@ -1,6 +1,7 @@
 package com.mtga.app.core.network
 
 import com.mtga.app.core.common.AppError
+import com.mtga.app.core.common.PageNotFound
 import io.ktor.client.plugins.HttpRequestTimeoutException
 import io.ktor.client.statement.HttpResponse
 import java.net.ConnectException
@@ -69,7 +70,11 @@ object ErrorMapper {
         }
 
         if (code == 403 || code == 401 || code == 406) return AppError.ClientRefused(host, code)
-        if (code == 404 || code == 410) return AppError.AccountNotFound(handle ?: host)
+        // With no [handle] the error names the page, never the host (a host read as a handle reached the title).
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/core/network/ErrorMapper.kt#fromStatus
+        // not ported: Reddit's 400 and 403 bodies (not found, takedown, private, banned): X's servers answer with a
+        // status or a bot check, read above by ChallengeDetector.
+        if (code == 404 || code == 410) return handle?.let { AppError.AccountNotFound(it) } ?: PageNotFound(host)
         if (code >= 500) return AppError.InstanceError(host, code)
         if (code >= 400) return AppError.ClientRefused(host, code)
         return null
