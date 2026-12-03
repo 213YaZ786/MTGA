@@ -1,0 +1,9 @@
+MTGA lit les messages publics de X (Twitter), sans compte, sans pistage et sans publicité.
+
+Suivez des comptes sans compte X : votre liste reste sur votre téléphone. L'accueil montre les derniers messages de chaque compte suivi, rangés en dossiers si vous voulez. Masquez les mots que vous ne voulez pas lire, et cachez ce que vous avez déjà lu.
+
+Ouvrez un message pour le lire en entier avec ses réponses. Regardez les photos et les vidéos en plein écran et enregistrez-les. Les messages déjà vus restent lisibles hors connexion.
+
+Vous choisissez d'où viennent les messages (FxTwitter, serveurs Nitter, Internet Archive, DuckDuckGo, ou X lui-même pour les plus récents), la vérification des nouveaux messages en arrière-plan, et l'apparence : clair, sombre, noir pur, taille du texte, couleurs de votre fond d'écran.
+
+MTGA ne lit que ce que X montre publiquement. Rien d'autre ne quitte votre téléphone.

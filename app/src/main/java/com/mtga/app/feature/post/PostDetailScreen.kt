@@ -70,7 +70,12 @@ import com.mtga.app.ui.component.LinkCardBlock
 import com.mtga.app.ui.component.NoteBlock
 import com.mtga.app.ui.component.PollBlock
 import com.mtga.app.ui.component.MediaBlock
-import com.mtga.app.ui.component.QuoteBlock
+import com.mtga.app.ui.component.ContentHider
+import com.mtga.app.ui.component.EmptyZone
+import com.mtga.app.ui.component.MarkedQuote
+import com.mtga.app.ui.component.rememberKnownMark
+import com.mtga.app.ui.component.rememberMarkUI
+import com.mtga.app.data.repository.hasMedia
 import com.mtga.app.ui.component.compactCount
 import com.mtga.app.ui.component.contextLine
 import com.mtga.app.ui.icon.MtgaIcons
@@ -112,8 +117,13 @@ fun PostDetailScreen(
     // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
     // (its Scaffold and FloatingTopBar left out; onBack stays in the route's signature).
     val listState = rememberLazyListState()
+    // Read sensitive since the page opened (its media's check, SensitiveChecks): the page says so as when X's answer did.
+    val readSensitive = rememberKnownMark(id) == true
     Box(Modifier.fillMaxSize()) {
         when {
+            // Marked sensitive by X: one centred line, as the page's other states, and nothing else (no Try again,
+            // no Open on X). FeedRepository.loadConversation kept nothing of the post.
+            state.sensitive || readSensitive -> SensitivePost(Modifier.fillMaxSize())
             post != null -> PostPage(
                 listState = listState,
                 post = post,
@@ -155,6 +165,16 @@ fun PostDetailScreen(
             else -> LoadingMark(Modifier.align(Alignment.Center), size = 96.dp)
         }
     }
+}
+
+// Ported from https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
+// as Frontr's SensitivePost (github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#SensitivePost):
+// a blur with noOverride, its label alone, no Show. Drawn on the kit's EmptyZone, as the page's other states.
+// not ported: ContentHiderActive (the pane and override: nothing to show), labelName, ModerationDetailsDialog (nothing to explain or open), ignoreMute, isJustAMute (muted words fold a post in FoldedPost)
+/** What a post X marks sensitive shows when opened by a link: one centred line, nothing else. */
+@Composable
+internal fun SensitivePost(modifier: Modifier = Modifier) {
+    EmptyZone(title = "This post is marked sensitive", message = "", modifier = modifier)
 }
 
 /**
@@ -444,32 +464,26 @@ private fun PostBody(
             }
         }
 
-        if (post.media.isNotEmpty()) {
-            MediaBlock(
-                post = post,
-                onDownload = { downloader.download(it, post.authorHandle, post) },
-                onOpen = onOpenMedia
-            )
+        // As the feed's card: media whose mark is not read wait under the mark's pane, nothing of them composed.
+        val markUi = rememberMarkUI(post.id, waits = (post.sensitive ?: rememberKnownMark(post.id)) == null && post.hasMedia)
+        ContentHider(markUi, testID = "mark-${post.id}") {
+            if (post.media.isNotEmpty()) {
+                MediaBlock(
+                    post = post,
+                    onDownload = { downloader.download(it, post.authorHandle, post) },
+                    onOpen = onOpenMedia
+                )
+            }
         }
 
         // Nitter's order: poll, link card, quote, then the note.
         post.poll?.let { PollBlock(it) }
 
         post.card?.let { card ->
-            LinkCardBlock(card = card, onClick = { card.url?.let(uriHandler::openUri) })
+            LinkCardBlock(card = if (markUi != null) card.copy(imageUrl = null) else card, onClick = { card.url?.let(uriHandler::openUri) })
         }
 
-        post.quoted?.let { quote ->
-            QuoteBlock(
-                handle = quote.handle,
-                name = quote.name,
-                text = quote.text,
-                note = quote.note,
-                media = quote.media,
-                unavailable = quote.unavailable,
-                onClick = { uriHandler.openUri(quote.permalink) }
-            )
-        }
+        post.quoted?.let { quote -> MarkedQuote(quote, onClick = { uriHandler.openUri(quote.permalink) }) }
 
         post.note?.let { note ->
             val noteLinkColor = MaterialTheme.colorScheme.primary

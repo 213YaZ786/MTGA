@@ -188,6 +188,8 @@ class AutoMediaDownloaderCatchUpTest {
         text = "text",
         publishedAtMillis = millis,
         permalink = "https://x.com/someone/status/$id",
+        // Automatic saving only takes a post X has read as not sensitive (requests.md point 75).
+        sensitive = false,
         media = (0 until photos).map { MediaItem("https://p/$id-$it.jpg", "https://p/$id-$it.jpg", MediaType.PHOTO) }
     )
 
@@ -203,6 +205,7 @@ class AutoMediaDownloaderCatchUpTest {
         text = "text",
         publishedAtMillis = millis,
         permalink = "https://x.com/someone/status/$id",
+        sensitive = false,
         media = listOf(MediaItem(preview, url, MediaType.VIDEO))
     )
 }

@@ -97,6 +97,8 @@ class AutoMediaDownloaderSelectionTest {
         publishedAtMillis = millis,
         permalink = "https://x.com/someone/status/$id",
         isPinned = pinned,
+        // Automatic saving only takes a post X has read as not sensitive (requests.md point 75).
+        sensitive = false,
         media = if (media) {
             listOf(MediaItem("https://p/$id.jpg", "https://p/$id.jpg", MediaType.PHOTO))
         } else {

@@ -24,6 +24,24 @@ import com.mtga.app.data.rss.RssSource
 import com.mtga.app.data.settings.SettingsStore
 import com.mtga.app.data.xcom.XComSource
 import com.mtga.app.data.fxtwitter.FxTwitterSource
+import com.mtga.app.core.common.writeTextAtomically
+import com.mtga.app.core.model.QuotedPost
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import java.io.File
 
 /**
  * The only place that decides which source to use, following the reader's
@@ -48,8 +66,33 @@ class FeedRepository(
     private val log: RequestLog,
     private val marks: ReadMarks,
     private val syndication: SyndicationSource,
-    private val notice: LoadingNotice
+    private val notice: LoadingNotice,
+    /** Where the marks read are kept: a post left out here is known sensitive everywhere, Liked and Archived too. */
+    private val checks: SensitiveChecks? = null
 ) {
+
+    // Ported from Frontr's leaveOutSensitive (github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#leaveOutSensitive,
+    // not in the source cache yet: its repository is empty), written over this file's own loadFeed and its Outcome,
+    // https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/data/repository/FeedRepository.kt#loadFeed
+    // and Bluesky's https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
+    // (its blur with noOverride: content no tap can show). What X marks possibly_sensitive never leaves this repository,
+    // so no list, Coil, the player, a save or a notification ever sees it, and there is no setting to show it.
+    // Frontr's community mark is left out: an X account has none, X marks posts.
+    // not ported: loadFeed (kept as it is below, under the name readFeed), ContentHider (its drawing is PostCard's MarkPane), ContentHiderActive (nothing here can be shown), labelName, ModerationDetailsDialog, ignoreMute, isJustAMute (muted words fold a post in FoldedPost)
+    /**
+     * A feed read, without what is marked sensitive. A post marked so is left out, and its id rides along
+     * ([Feed.leftOut]) so FeedCache.append drops a copy stored before the mark was read; a quote of it keeps no word
+     * of it ([withHiddenQuote]).
+     */
+    private fun leaveOutSensitive(outcome: Outcome<Feed>): Outcome<Feed> {
+        if (outcome !is Outcome.Success) return outcome
+        val feed = outcome.value
+        val blur = feed.posts.filter { it.sensitive == true }.mapTo(HashSet()) { it.id }
+        val posts = withoutSensitive(feed.posts)
+        if (blur.isEmpty() && posts == feed.posts) return outcome
+        if (blur.isNotEmpty()) checks?.leftOut(blur)
+        return Outcome.Success(feed.copy(posts = posts, leftOut = blur))
+    }
 
     /** Read at each call: a switch flipped in Settings takes effect at once. */
     private val sources: Sources get() = Sources.of(settings.current)
@@ -67,7 +110,7 @@ class FeedRepository(
      */
     suspend fun loadHead(handle: String, onStep: () -> Unit = {}): Outcome<Feed>? {
         if (!sources.xcom) return null
-        return xcom.fetchLatest(handle).also { onStep() }
+        return leaveOutSensitive(xcom.fetchLatest(handle)).also { onStep() }
     }
 
     /**
@@ -202,6 +245,33 @@ class FeedRepository(
      * needs the author ([handle], null when nothing named one).
      */
     suspend fun loadConversation(handle: String?, id: String): Outcome<Conversation> {
+        val outcome = readConversation(handle, id)
+        if (outcome !is Outcome.Success) return outcome
+        val conversation = outcome.value
+        // Ported from Frontr's loadConversation (github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#loadConversation):
+        // a post marked sensitive comes back as an empty conversation that says so ([Conversation.sensitive]): no post, no
+        // reply, no address of its media reaches the screen. MTGA's conversation also carries the posts around it, each
+        // left out when marked, as leaveOutSensitive leaves a feed's.
+        val main = conversation.main
+        if (main?.sensitive == true) {
+            checks?.leftOut(setOf(main.id))
+            return Outcome.Success(
+                Conversation(ancestors = emptyList(), main = null, continuation = emptyList(), replies = emptyList(), host = conversation.host, sensitive = true)
+            )
+        }
+        return Outcome.Success(
+            conversation.copy(
+                ancestors = withoutSensitive(conversation.ancestors),
+                main = main?.withHiddenQuote(),
+                continuation = withoutSensitive(conversation.continuation),
+                replies = conversation.replies.map(::withoutSensitive).filter { it.isNotEmpty() }
+            )
+        )
+    }
+
+    // Ported from https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/data/repository/FeedRepository.kt#loadConversation
+    // (its body as it was, under this name: loadConversation now leaves out what is marked sensitive).
+    private suspend fun readConversation(handle: String?, id: String): Outcome<Conversation> {
         val sources = sources
         var failed: Outcome<Conversation>? = null
         if (sources.fxtwitter) {
@@ -216,7 +286,13 @@ class FeedRepository(
         return failed ?: Outcome.Failure(AppError.SourcesOff)
     }
 
-    suspend fun loadFeed(handle: String, cursor: String? = null, onStep: () -> Unit = {}): Outcome<Feed> {
+    /** A page of [handle]'s posts, without what X marks sensitive (leaveOutSensitive), the archives' pages included. */
+    suspend fun loadFeed(handle: String, cursor: String? = null, onStep: () -> Unit = {}): Outcome<Feed> =
+        leaveOutSensitive(readFeed(handle, cursor, onStep))
+
+    // Ported from https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/data/repository/FeedRepository.kt#loadFeed
+    // (its body as it was, under this name, as Frontr's readFeed: loadFeed now passes what it reads through leaveOutSensitive).
+    private suspend fun readFeed(handle: String, cursor: String?, onStep: () -> Unit): Outcome<Feed> {
         // Cursors are not interchangeable between sources, and handing one to
         // the wrong source silently restarts the feed.
         if (LegacyCursor.fromDroppedSource(cursor)) {
@@ -486,5 +562,261 @@ internal object CutCompletion {
             }
         }
         return Done(texts, quotedTexts, asked = asked, unanswered = asking.take(asked).count { it !in settled }, fullTextDownloaded = fullTextDownloaded)
+    }
+}
+
+// Frontr's FeedCache.canonical keeps `posts.filterNot { it.sensitive }` (github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/cache/FeedCache.kt#canonical),
+// written over this file's own CutCompletion.run, which walks posts and their quotes the same way:
+// https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/data/repository/FeedRepository.kt#CutCompletion
+// not ported: run (the queue below, MarkCompletion, is its port), getFeedsItemsWithDefaultFullTextNeedingDownload (a post's mark is not a text to download)
+/**
+ * [posts] without what X marks sensitive, each quote of a marked post kept as "Hidden post" alone. The same list when
+ * nothing changes, so a caller can tell. Used where posts enter (FeedRepository) and where they are stored (FeedCache).
+ */
+internal fun withoutSensitive(posts: List<Post>): List<Post> {
+    val kept = posts.filterNot { it.sensitive == true }.map { it.withHiddenQuote() }
+    return if (kept == posts) posts else kept
+}
+
+/** The post, its quote of a post marked sensitive reduced to the mark: no name, text or address of its media is kept. */
+internal fun Post.withHiddenQuote(): Post {
+    val quote = quoted ?: return this
+    if (quote.sensitive != true || quote == HIDDEN_QUOTE) return this
+    return copy(quoted = HIDDEN_QUOTE)
+}
+
+private val HIDDEN_QUOTE = QuotedPost(handle = "", name = "", text = "", permalink = "", sensitive = true)
+
+/** Whether the post draws anything fetched from its media's hosts: a photo, a GIF, a video or a link card's picture. */
+val Post.hasMedia: Boolean get() = media.isNotEmpty() || card?.imageUrl != null
+
+/** A post whose media wait for its mark: some media, and no source said whether X marks it sensitive. */
+val Post.markUnknown: Boolean get() = sensitive == null && hasMedia
+
+/** A quote whose media wait for its own mark, as [markUnknown]. */
+val QuotedPost.markUnknown: Boolean get() = sensitive == null && unavailable == null && media.isNotEmpty()
+
+/**
+ * Reads the marks of posts that came without one (Nitter, RSS, twstalker, a file stored before), a pass at a time:
+ * this file's CutCompletion with X's embed answer in place of FxTwitter's whole text, its shape and its limits as
+ * they are. A post is settled only by a final answer (a mark, or a post the embed no longer serves), so a timeout or
+ * a 5xx is asked again when the reader taps Try again; a pass stops when [GIVE_UP_AFTER] answers in a row failed.
+ * https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/data/repository/FeedRepository.kt#CutCompletion
+ * not ported: getFeedsItemsWithDefaultFullTextNeedingDownload (the ids asked are the ones on screen, chosen by SensitiveChecks)
+ */
+object MarkCompletion {
+
+    /** What asking X's embed for one post's mark gave, as FxTwitterSource.Whole tells a whole text. */
+    sealed interface Answer {
+        /** possibly_sensitive, read on the post's own answer. */
+        data class Known(val sensitive: Boolean) : Answer
+        /** Deleted, withheld or age restricted: the embed will not give it, now or later. */
+        data object Gone : Answer
+        /** A transport failure, a 5xx, or an answer without the key: worth asking again. */
+        data object Unavailable : Answer
+    }
+
+    class Done(
+        /** The marks read, by status id. */
+        val marks: Map<String, Boolean>,
+        /** Ids the embed no longer serves: their media stay covered, settled for the session. */
+        val gone: Set<String>,
+        /** Ids asked without an answer, or left when the pass gave up: "Couldn't check". */
+        val unanswered: Set<String>,
+        val asked: Int
+    )
+
+    /** A pass stops early when this many answers in a row failed: X's embed is down. */
+    private const val GIVE_UP_AFTER = 3
+
+    /**
+     * Asks [ask] for the marks of up to [limit] of [ids] not in [settled], and adds to [settled] the ids that got a
+     * final answer. Every id of [ids] the pass does not settle and does not leave for the next pass is unanswered,
+     * so a caller never waits on an id forever.
+     */
+    suspend fun run(
+        ids: List<String>,
+        settled: MutableSet<String>,
+        limit: Int,
+        ask: suspend (String) -> Answer
+    ): Done {
+        val suspects = LinkedHashSet<String>()
+        val unanswered = HashSet<String>()
+        for (id in ids) {
+            // A status id is digits: anything else has no answer to ask for.
+            if (id.isNotEmpty() && id.all(Char::isDigit) && id !in settled) suspects += id else unanswered += id
+        }
+        val asking = suspects.take(limit)
+
+        val answers = HashMap<String, Boolean>()
+        val gone = HashSet<String>()
+        var inARow = 0
+        var asked = 0
+        for (id in asking) {
+            asked++
+            when (val answer = ask(id)) {
+                is Answer.Known -> { answers[id] = answer.sensitive; settled += id; inARow = 0 }
+                Answer.Gone -> { gone += id; settled += id; inARow = 0 }
+                Answer.Unavailable -> { unanswered += id; inARow++ }
+            }
+            if (inARow >= GIVE_UP_AFTER) {
+                // The embed is down: the rest of this pass is not asked, and says so rather than waiting.
+                unanswered += suspects.drop(asked)
+                break
+            }
+        }
+        return Done(answers, gone, unanswered, asked)
+    }
+}
+
+/**
+ * The marks of the posts on screen whose source gave none, and of every post left out. A card whose media wait asks
+ * for its post's mark while it is composed (on screen or about to be) and lets go when it leaves; a pass of
+ * [MarkCompletion] runs while some card waits, never with nothing on screen, so nothing is read with the app closed.
+ * A definitive answer is kept on disk and in the stored posts ([settle]), so it is never asked twice; a post read
+ * sensitive leaves Liked and Archived too ([forget]).
+ *
+ * The store is MTGA's ReadMarks: ids in a JSON file, a StateFlow of them, each change written through
+ * writeTextAtomically on the IO dispatcher, bounded to [MAX_IDS] with the lowest (oldest) ids dropped first.
+ * https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/data/read/ReadMarks.kt#ReadMarks
+ * not ported: markReadIfOld, load, markReadBeforeLastVisit, markRead (read marks; here [read] loads at construction as PostMarks does, and the ids come from [want] and [leftOut])
+ */
+class SensitiveChecks(
+    private val ask: suspend (String) -> MarkCompletion.Answer,
+    /** Writes definitive marks into the stored posts (FeedCache.settleMarks). */
+    private val settle: suspend (Map<String, Boolean>) -> Unit = {},
+    /** Takes posts read sensitive out of Liked and Archived. */
+    private val forget: (Set<String>) -> Unit = {},
+    private val file: File? = null,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+) {
+
+    /** Where a post's mark stands. */
+    enum class Check { CHECKING, FAILED, CLEAR, SENSITIVE }
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val writing = Mutex()
+    private var stored: Map<String, Boolean> = read()
+
+    private val _marks = MutableStateFlow(stored.mapValues { (_, sensitive) -> if (sensitive) Check.SENSITIVE else Check.CLEAR })
+    val marks: StateFlow<Map<String, Check>> = _marks.asStateFlow()
+
+    /** Ids with a final answer this session, as CutCompletion's settled set. */
+    private val settled = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    /** How many cards on screen wait for each id. */
+    private val onScreen = HashMap<String, Int>()
+    private var job: Job? = null
+
+    /** The mark read for [id]: true, false, or null while none is known. */
+    fun known(id: String): Boolean? = when (_marks.value[id]) {
+        Check.SENSITIVE -> true
+        Check.CLEAR -> false
+        else -> null
+    }
+
+    /** A card waiting for [id]'s mark is on screen: its mark is read unless it is known or failed. */
+    @Synchronized
+    fun want(id: String) {
+        onScreen[id] = (onScreen[id] ?: 0) + 1
+        if (_marks.value[id] == null) _marks.update { it + (id to Check.CHECKING) }
+        start()
+    }
+
+    /** The card left the screen. With no card waiting, the pass under way stops. */
+    @Synchronized
+    fun release(id: String) {
+        val left = (onScreen[id] ?: 0) - 1
+        if (left > 0) onScreen[id] = left else onScreen.remove(id)
+        if (onScreen.isEmpty()) {
+            job?.cancel()
+            job = null
+        }
+    }
+
+    /** Try again on "Couldn't check": [id] is asked once more. */
+    @Synchronized
+    fun retry(id: String) {
+        if (_marks.value[id] != Check.FAILED) return
+        settled -= id
+        _marks.update { it + (id to Check.CHECKING) }
+        start()
+    }
+
+    /** Posts a source marked sensitive and the repository left out: known so everywhere, Liked and Archived too. */
+    fun leftOut(ids: Set<String>) {
+        val fresh = ids.filterTo(HashSet()) { _marks.value[it] != Check.SENSITIVE }
+        if (fresh.isEmpty()) return
+        _marks.update { current -> current + fresh.associateWith { Check.SENSITIVE } }
+        forget(fresh)
+        scope.launch { add(fresh.associateWith { true }) }
+    }
+
+    @Synchronized
+    private fun start() {
+        if (job?.isActive == true) return
+        job = scope.launch { drain() }
+    }
+
+    private suspend fun drain() {
+        while (true) {
+            val waiting = synchronized(this) {
+                val ids = onScreen.keys.filter { _marks.value[it] == Check.CHECKING }
+                // Cleared under the lock, so a card that asks right after starts a new pass.
+                if (ids.isEmpty()) job = null
+                ids
+            }
+            if (waiting.isEmpty()) return
+            val done = MarkCompletion.run(waiting, settled, CHECK_PER_PASS, ask)
+            val failed = done.gone + done.unanswered
+            if (failed.isNotEmpty()) _marks.update { it + failed.associateWith { Check.FAILED } }
+            if (done.marks.isNotEmpty()) {
+                _marks.update { current -> current + done.marks.mapValues { (_, sensitive) -> if (sensitive) Check.SENSITIVE else Check.CLEAR } }
+                forget(done.marks.filterValues { it }.keys)
+                settle(done.marks)
+                add(done.marks)
+            }
+        }
+    }
+
+    /** ReadMarks.add over a map: merged, bounded, written once, one write at a time. */
+    private suspend fun add(ids: Map<String, Boolean>) {
+        if (ids.isEmpty()) return
+        val merged = synchronized(this) { trim(stored + ids).also { stored = it } }
+        val target = file ?: return
+        withContext(Dispatchers.IO) {
+            writing.withLock { runCatching { target.writeTextAtomically(json.encodeToString(MARKS, merged)) } }
+        }
+    }
+
+    private fun read(): Map<String, Boolean> =
+        file?.let { runCatching { json.decodeFromString(MARKS, it.readText()) }.getOrNull() } ?: emptyMap()
+
+    companion object {
+        /** Ids asked per pass, CutCompletion's CUT_PER_PASS. */
+        const val CHECK_PER_PASS = 15
+
+        /** ReadMarks' bound: more than any cache holds, still small enough to write in one go. */
+        const val MAX_IDS = 20_000
+
+        private val MARKS = MapSerializer(String.serializer(), Boolean.serializer())
+
+        /** ReadMarks.trim over a map: post ids are snowflakes, so the lowest is the oldest and goes first. */
+        internal fun trim(ids: Map<String, Boolean>, max: Int = MAX_IDS): Map<String, Boolean> {
+            if (ids.size <= max) return ids
+            return ids.entries.sortedByDescending { it.key.toLongOrNull() ?: 0L }.take(max).associate { it.key to it.value }
+        }
+
+        /**
+         * The mark from X's embed (cdn.syndication.twimg.com/tweet-result), the reader the archives use, unthrottled
+         * as theirs (a CDN made for pages that embed many posts; a pass asks one at a time). An answer without the
+         * key is no answer: the media stay covered.
+         */
+        fun fromSyndication(syndication: SyndicationSource): suspend (String) -> MarkCompletion.Answer = { id ->
+            when (val read = syndication.read(id, throttled = false)) {
+                is SyndicationSource.Read.Found -> read.post.sensitive?.let { MarkCompletion.Answer.Known(it) } ?: MarkCompletion.Answer.Unavailable
+                SyndicationSource.Read.Gone -> MarkCompletion.Answer.Gone
+                SyndicationSource.Read.Failed -> MarkCompletion.Answer.Unavailable
+            }
+        }
     }
 }

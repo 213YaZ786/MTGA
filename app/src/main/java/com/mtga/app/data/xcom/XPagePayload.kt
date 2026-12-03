@@ -17,6 +17,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.time.Duration
 import java.time.Instant
 import java.util.Locale
@@ -233,6 +234,12 @@ internal object XPagePayload {
             verified = verified,
             isProtected = flag(user["protected"]) || flag(user.obj("privacy")?.get("protected")),
             textCut = cut,
+            // X's own legacy.possibly_sensitive, which FxEmbed's processor.ts copies to APIStatus.possibly_sensitive.
+            // The page's newer shape moved legacy's fields under details; the key is read in either place, and on the
+            // tweet itself. None of the pages saved for the tests carries it: such a post stays without a mark.
+            // https://github.com/FxEmbed/FxEmbed/blob/main/packages/atmosphere/src/types/api-status.ts#APIStatus
+            sensitive = listOf(tweet, details, tweet.obj("legacy"))
+                .firstNotNullOfOrNull { (it?.get("possibly_sensitive") as? JsonPrimitive)?.booleanOrNull },
             media = media,
             quoted = quoted,
             // Nitter reads a card named like a poll as the poll and any other as a link card.
@@ -388,7 +395,10 @@ internal object XPagePayload {
             text = text,
             permalink = "https://x.com/$handle/status/$id",
             textCut = isCutNote(result),
-            media = media(result.array("media_entities2"))
+            media = media(result.array("media_entities2")),
+            // The quoted tweet's own mark, read as the post's (toPost).
+            sensitive = listOf(result, result.obj("details"), result.obj("legacy"))
+                .firstNotNullOfOrNull { (it?.get("possibly_sensitive") as? JsonPrimitive)?.booleanOrNull }
         )
     }
 

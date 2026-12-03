@@ -82,6 +82,8 @@ class TextSizeDraftScreenshotTest : ScreenshotBase() {
         publishedAtMillis = FIXED_NOW - 2 * 60 * 60 * 1000,
         permalink = "https://x.com/NASA/status/1850000000000000001",
         media = listOf(MediaItem("https://pbs.twimg.com/example.jpg", "https://video.twimg.com/example.mp4", MediaType.VIDEO, durationLabel = "0:42")),
+        // Read by X as not sensitive, so its media show (requests.md point 75).
+        sensitive = false,
         stats = PostStats(replies = 128, reposts = 412, likes = 9_300, views = 1_200_000)
     )
 

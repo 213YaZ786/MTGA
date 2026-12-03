@@ -1,0 +1,9 @@
+MTGA reads public X (Twitter) posts, with no account, no tracking and no ads.
+
+Follow accounts without an X account: your list stays on your phone. Home shows the newest posts of every account you follow, sorted into folders if you like. Mute the words you do not want to read, and hide what you have already read.
+
+Open a post to read it in full with its replies. View photos and videos full screen and save them. Posts you have seen stay readable offline.
+
+You choose where posts are read from (FxTwitter, Nitter servers, the Internet Archive, DuckDuckGo, or X itself for the newest), whether new posts are checked in the background, and the look: light, dark, pure black, text size, your wallpaper's colours.
+
+MTGA reads only what X shows publicly. Nothing else leaves your phone.

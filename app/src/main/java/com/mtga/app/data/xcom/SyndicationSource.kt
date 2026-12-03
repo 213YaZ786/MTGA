@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 
 /**
  * Reads one post from X's own embed CDN.
@@ -123,6 +124,9 @@ class SyndicationSource(
             publishedAtMillis = snowflakeToMillis(id),
             permalink = "https://x.com/$handle/status/$id",
             kind = if (obj["quoted_tweet"] is JsonObject) PostKind.QUOTE else PostKind.ORIGINAL,
+            // react-tweet's Tweet: possibly_sensitive?: boolean, on the tweet. Absent reads as no mark.
+            // https://github.com/vercel/react-tweet/blob/main/packages/react-tweet/src/api/types/tweet.ts#Tweet
+            sensitive = (obj["possibly_sensitive"] as? JsonPrimitive)?.booleanOrNull,
             media = readMedia(obj["mediaDetails"]),
             quoted = (obj["quoted_tweet"] as? JsonObject)?.let { quote ->
                 val quoteUser = quote["user"] as? JsonObject

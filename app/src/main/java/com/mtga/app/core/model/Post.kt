@@ -69,7 +69,16 @@ data class Post(
      * edited_at. Shown as ", edited" after the time. False by default so stored files still load.
      * https://github.com/zedeus/nitter/blob/master/src/views/tweet.nim#renderTweet
      */
-    val edited: Boolean = false
+    val edited: Boolean = false,
+    /**
+     * X's possibly_sensitive mark: true, false, or null when the source gave none (Nitter, RSS, twstalker, an old
+     * FxTwitter post without the key, a file stored before the field existed). FxEmbed's APIStatus carries it from
+     * X's legacy.possibly_sensitive, react-tweet's Tweet from the embed's answer:
+     * https://github.com/FxEmbed/FxEmbed/blob/main/packages/atmosphere/src/types/api-status.ts#APIStatus
+     * A post marked true never reaches a list (FeedRepository.leaveOutSensitive); a post with media and no mark keeps
+     * its media unrequested until the mark is read (SensitiveChecks). Null by default so stored caches still read.
+     */
+    val sensitive: Boolean? = null
 ) {
     /**
      * The same post seen again, possibly from a richer source. x.com gives the
@@ -110,6 +119,9 @@ data class Post(
             verified = if (verified != VerifiedType.NONE) verified else fresh.verified,
             isProtected = isProtected || fresh.isProtected,
             edited = edited || fresh.edited,
+            // Frontr's rule (sensitive || fresh.sensitive) with X's third state: a known mark wins over none, and true
+            // over false, so no source clears what another one marked.
+            sensitive = if (sensitive == true || fresh.sensitive == true) true else sensitive ?: fresh.sensitive,
             quoted = quoted?.let { q -> q.mergedWith(fresh.quoted) } ?: fresh.quoted,
             card = fresh.card ?: card,
             poll = fresh.poll ?: poll,
@@ -218,17 +230,22 @@ data class QuotedPost(
      * Nitter's renderQuote "unavailable-quote", Squawker's TweetWithCard.tombstone. Null
      * for a quote that can be read. The other fields are then blank.
      */
-    val unavailable: String? = null
+    val unavailable: String? = null,
+    /** As [Post.sensitive], the quoted post's own mark. True draws "Hidden post" in the quote's place. */
+    val sensitive: Boolean? = null
 ) {
     /**
      * Same rule as the post itself: the fuller text wins, and a note is kept. A quote that
      * could be read is never replaced by a tombstone, a tombstone gives way to a real quote.
+     * The mark merges as the post's does, whichever copy is kept.
      */
     fun mergedWith(fresh: QuotedPost?): QuotedPost {
         if (fresh == null) return this
-        if (fresh.unavailable != null && unavailable == null) return this
-        if (unavailable != null && fresh.unavailable == null) return fresh
+        val mark = if (sensitive == true || fresh.sensitive == true) true else sensitive ?: fresh.sensitive
+        if (fresh.unavailable != null && unavailable == null) return if (mark == sensitive) this else copy(sensitive = mark)
+        if (unavailable != null && fresh.unavailable == null) return if (mark == fresh.sensitive) fresh else fresh.copy(sensitive = mark)
         return copy(
+            sensitive = mark,
             media = media.ifEmpty { fresh.media },
             text = fullerText(text, fresh.text),
             note = fresh.note ?: note,
@@ -343,7 +360,13 @@ data class Feed(
     val joined: String? = null,
     val stats: ProfileStats? = null,
     /** The name's mark when the source states it for the account itself (FxTwitter's user block). */
-    val verified: VerifiedType? = null
+    val verified: VerifiedType? = null,
+    /**
+     * Ids of posts this read found marked sensitive and left out (FeedRepository): FeedCache.append drops a copy
+     * stored before the mark was read. Never written to disk.
+     */
+    @kotlinx.serialization.Transient
+    val leftOut: Set<String> = emptySet()
 )
 
 /** The numbers on a profile card. Any may be missing. */
@@ -368,5 +391,7 @@ data class Conversation(
     val main: Post?,
     val continuation: List<Post>,
     val replies: List<List<Post>>,
-    val host: String
+    val host: String,
+    /** X marks the post sensitive: FeedRepository empties the conversation and the page says so alone. */
+    val sensitive: Boolean = false
 )

@@ -22,6 +22,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
@@ -195,6 +196,10 @@ object FxTwitterParser {
             // FxEmbed's edited_at: a time once the post was edited, null otherwise.
             // https://github.com/FxEmbed/FxEmbed/blob/main/src/types/types.d.ts
             edited = obj.string("edited_at").isNullOrEmpty().not(),
+            // APIStatus.possibly_sensitive, X's legacy.possibly_sensitive (FxEmbed's processor.ts): true, false, or
+            // absent on an old post (/2/status/20 has no key), read as no mark.
+            // https://github.com/FxEmbed/FxEmbed/blob/main/packages/atmosphere/src/types/api-status.ts#APIStatus
+            sensitive = (obj["possibly_sensitive"] as? JsonPrimitive)?.booleanOrNull,
             media = media(obj.obj("media")),
             quoted = quote?.let(::quoted),
             card = card(obj),
@@ -221,7 +226,9 @@ object FxTwitterParser {
             text = Entities.unescape(quote.string("text").orEmpty()),
             permalink = quote.string("url") ?: "https://x.com/$handle/status/$id",
             note = note(quote["community_note"]),
-            media = media(quote.obj("media"))
+            media = media(quote.obj("media")),
+            // The quote is an APIStatus of its own, with its own mark.
+            sensitive = (quote["possibly_sensitive"] as? JsonPrimitive)?.booleanOrNull
         )
     }
 

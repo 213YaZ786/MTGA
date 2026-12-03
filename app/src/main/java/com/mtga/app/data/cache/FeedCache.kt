@@ -8,6 +8,7 @@ import com.mtga.app.core.model.FxCursor
 import com.mtga.app.core.model.LegacyCursor
 import com.mtga.app.core.model.Post
 import com.mtga.app.core.model.PostId
+import com.mtga.app.data.repository.withoutSensitive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -58,10 +59,13 @@ class FeedCache(
     }
 
     suspend fun write(feed: Feed) = withContext(Dispatchers.IO) {
-        val kept = trim(feed)
-        if (kept !== feed) {
+        // Only what the retention drops is remembered for the session: a post left out as sensitive never comes back
+        // (Frontr's write, through canonical first).
+        val screened = canonical(feed)
+        val kept = trim(screened)
+        if (kept !== screened) {
             val keptIds = kept.posts.mapTo(HashSet()) { it.id }
-            remember(feed.handle, feed.posts.filterNot { it.id in keptIds })
+            remember(feed.handle, screened.posts.filterNot { it.id in keptIds })
         }
         runCatching {
             fileFor(feed.handle).writeTextAtomically(json.encodeToString(kept))
@@ -96,7 +100,14 @@ class FeedCache(
      */
     suspend fun append(page: Feed, isPagedFetch: Boolean = false): Feed = withContext(Dispatchers.IO) {
         val incoming = canonical(page)
-        val existing = read(incoming.handle)
+        // Posts this read found marked sensitive (Feed.leftOut): a copy stored, or kept for the session, before the
+        // mark was read goes now, so a refreshed page replaces it (Frontr's append).
+        if (page.leftOut.isNotEmpty()) {
+            scrolledBack.computeIfPresent(incoming.handle.lowercase()) { _, posts -> posts.filterNot { it.id in page.leftOut } }
+        }
+        val existing = read(incoming.handle)?.let { stored ->
+            if (page.leftOut.isEmpty()) stored else stored.copy(posts = stored.posts.filterNot { it.id in page.leftOut })
+        }
         if (existing == null) {
             log.record(
                 kind = RequestLog.Kind.CACHE,
@@ -207,6 +218,9 @@ class FeedCache(
         val posts = feed.posts
             .map { post -> PostId.normalize(post.id).let { if (it == post.id) post else post.copy(id = it) } }
             .distinctBy { it.id }
+            // The store's own guard, as Frontr's canonical: on every read and write a post X marks sensitive goes,
+            // and a quote of one keeps only its mark, whoever wrote the file.
+            .let(::withoutSensitive)
         return if (posts == feed.posts) feed else feed.copy(posts = posts)
     }
 
@@ -265,10 +279,17 @@ class FeedCache(
      * as they are. Returns the posts actually added.
      */
     suspend fun addPosts(handle: String, posts: List<Post>): List<Post> = withContext(Dispatchers.IO) {
-        val existing = read(handle) ?: return@withContext emptyList()
+        val stored = read(handle) ?: return@withContext emptyList()
+        // A post the archives or FxTwitter read marked sensitive takes its stored copy with it, as append does with
+        // Feed.leftOut, and is not added.
+        val leftOut = posts.filter { it.sensitive == true }.mapTo(HashSet()) { PostId.normalize(it.id) }
+        val existing = if (leftOut.isEmpty()) stored else stored.copy(posts = stored.posts.filterNot { it.id in leftOut })
         val known = existing.posts.mapTo(HashSet()) { it.id }
-        val fresh = posts.map { it.copy(id = PostId.normalize(it.id)) }.filter { known.add(it.id) }
-        if (fresh.isEmpty()) return@withContext emptyList()
+        val fresh = withoutSensitive(posts.map { it.copy(id = PostId.normalize(it.id)) }).filter { known.add(it.id) }
+        if (fresh.isEmpty()) {
+            if (existing !== stored) write(existing)
+            return@withContext emptyList()
+        }
         write(existing.copy(posts = (existing.posts + fresh).sortedWith(PROFILE_ORDER)))
         log.record(RequestLog.Kind.CACHE, "cache/$handle", "posts added", detail = "added: ${fresh.size} | stored now: ${existing.posts.size + fresh.size}")
         fresh
@@ -321,6 +342,29 @@ class FeedCache(
      */
     suspend fun markAsFullTextDownloaded(handle: String, feedItemIds: Set<String>) =
         replaceTexts(handle, emptyMap(), emptyMap(), feedItemIds)
+
+    // Ported from https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/data/cache/FeedCache.kt#replaceTexts
+    // (an answer by status id written into the stored posts and the quotes that point to it, through FeedMerge, one
+    // write per file), over every file: a post's mark is asked once, by id, whichever accounts' files hold it.
+    /**
+     * Writes the marks SensitiveChecks read ([marks], by status id) into every stored copy: a post's own and a quote's.
+     * A post read sensitive goes at the write (canonical), the posts kept for this session too; a quote of it keeps
+     * only its mark. Only files that hold one of the ids are written.
+     */
+    suspend fun settleMarks(marks: Map<String, Boolean>) = withContext(Dispatchers.IO) {
+        if (marks.isEmpty()) return@withContext
+        scrolledBack.replaceAll { _, posts -> withoutSensitive(FeedMerge.withMarks(posts, marks)) }
+        var written = 0
+        feedFiles().forEach { file ->
+            val existing = runCatching { json.decodeFromString<Feed>(file.readText()) }.getOrNull() ?: return@forEach
+            val posts = FeedMerge.withMarks(existing.posts, marks)
+            if (posts != existing.posts) {
+                write(existing.copy(posts = posts))
+                written++
+            }
+        }
+        log.record(RequestLog.Kind.CACHE, "cache/marks", "marks read", detail = "${marks.size} | sensitive: ${marks.count { it.value }} | files: $written")
+    }
 
     /** Every stored post's id with the time it was published. */
     suspend fun storedPostTimes(): Map<String, Long> = withContext(Dispatchers.IO) {
@@ -498,4 +542,22 @@ internal object FeedMerge {
             }
             next
         })
+
+    // Ported from https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/data/cache/FeedCache.kt#withWholeTexts
+    // (a post's own answer by id, then its quote's by quotedId, the post copied only when something moved).
+    /**
+     * Puts marks into posts, by id, and into the quotes that point to them, as [withWholeTexts] puts whole texts. A
+     * known mark is kept unless the new one is true.
+     */
+    fun withMarks(posts: List<Post>, marks: Map<String, Boolean>): List<Post> =
+        posts.map { post ->
+            var next = post
+            marks[post.id]?.let { mark -> if (next.sensitive != true && next.sensitive != mark) next = next.copy(sensitive = mark) }
+            val quote = next.quoted
+            if (quote != null) {
+                val mark = quote.quotedId?.let(marks::get)
+                if (mark != null && quote.sensitive != true && quote.sensitive != mark) next = next.copy(quoted = quote.copy(sensitive = mark))
+            }
+            next
+        }
 }

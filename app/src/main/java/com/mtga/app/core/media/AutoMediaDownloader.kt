@@ -242,6 +242,8 @@ class AutoMediaDownloader(
             val candidates = ArrayList<Want>()
             for (post in posts.sortedByDescending { it.publishedAtMillis }) {
                 if (post.publishedAtMillis < oldest) continue
+                // As selectFresh: nothing of a post whose mark is not read false.
+                if (post.sensitive != false) continue
                 for ((position, item) in post.media.withIndex()) {
                     if (item.type != MediaType.PHOTO && item.previewUrl.isNotBlank()) {
                         candidates += Want(post, position, item, still = true)
@@ -333,7 +335,9 @@ class AutoMediaDownloader(
          * to tell why short of switching the option off and on again.
          */
         internal fun selectFresh(posts: List<Post>, since: Long, max: Int): List<Post> {
-            val candidates = posts.filter { !it.isPinned && it.media.isNotEmpty() }
+            // Only a post X's mark says is not sensitive: a post without a mark waits until the card's check reads it
+            // (SensitiveChecks writes it into the store), then the catch-up saves it (Frontr's !it.sensitive).
+            val candidates = posts.filter { !it.isPinned && it.media.isNotEmpty() && it.sensitive == false }
             val newest = candidates.maxOfOrNull { it.publishedAtMillis } ?: return emptyList()
             if (since == 0L || since > newest) {
                 return candidates.sortedByDescending { it.publishedAtMillis }

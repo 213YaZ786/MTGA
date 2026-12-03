@@ -1,3 +1,5 @@
+<img src="fastlane/metadata/android/en-US/images/icon.png" width="96" alt="">
+
 # MTGA
 
 Read public X (Twitter) posts on Android, with no account, no tracking and no ads.
@@ -6,12 +8,15 @@ Read public X (Twitter) posts on Android, with no account, no tracking and no ad
 
 - **Follow accounts** without an X account. Your list stays on your phone.
 - **Read everything in one place.** Home shows all the accounts you follow, newest first. Pull down to refresh.
-- **Filter Home**: media only, hide replies, hide reposts.
+- **Sort accounts into folders** and switch Home between them from the folder menu at the top.
+- **Hide what you have read** in a feed, from its folder menu, and see your liked and archived posts there.
+- **Mute words**, for a day, a week, a month or for good: posts that hold them fold away.
 - **Look up any account** from the Accounts tab before deciding to follow it. Paste an x.com link, even one copied from a Google search.
-- **Open a post** to read it in full, copy its text, share it or open it on X.
+- **Open a post** to read it in full with its replies, copy its text, share it or open it on X.
 - **View photos and videos** full screen, zoom in, and save them to your phone.
-- **Read offline.** Posts you have seen are saved on the phone and stay readable without a connection.
-- **Choose your look**: light, dark, pure black, colours that follow your wallpaper, and liquid glass zones you can turn off.
+- **Read offline.** Posts you have seen are saved on the phone and stay readable without a connection. Their pictures and videos can be saved automatically too.
+- **Get notified** of new posts, with an optional check in the background.
+- **Choose your look**: light, dark, pure black, text size, colours that follow your wallpaper, and liquid glass zones you can turn off.
 
 ## Privacy
 
@@ -23,29 +28,27 @@ Read public X (Twitter) posts on Android, with no account, no tracking and no ad
 
 ## Where the posts come from
 
-X no longer lets anyone read without an account. MTGA reads the same public posts through independent servers run by volunteers (Nitter servers such as xcancel.com), and directly from X for the newest posts when you allow it.
+X no longer lets anyone read without an account. MTGA reads the same public posts through several doors, each one a switch in **Settings > Sources**: FxTwitter, independent Nitter servers run by volunteers, the service X offers to embed a post in a web page, the Internet Archive and DuckDuckGo for older posts, and X itself for the newest posts when you allow it.
 
-These servers sometimes slow down or go offline. When that happens, MTGA tells you which one and why, keeps showing your saved posts, and switches to another server. **Settings > Connection check** shows the state of each server.
+These servers sometimes slow down or go offline. When that happens, MTGA says so, keeps showing your saved posts, and switches to another one. **Settings > Connection check** shows the state of each server.
 
 Some servers occasionally ask for a **quick check** to confirm a real person is reading. MTGA usually does it by itself. If it can't, tap "Do the check" once and it is remembered.
 
 ## Install
 
-Download the latest APK from the [Actions](https://github.com/213YaZ786/MTGA/actions) tab (open the most recent successful run, then the file under "Artifacts") and install it. Android 12 or newer is required.
+Download the latest APK from [Releases](https://github.com/213YaZ786/MTGA/releases) and install it. Android 12 or newer is required. [Store](https://github.com/213YaZ786/Store), our installer, then keeps it up to date.
+
+## Check the file
+
+Each release gives the file's SHA-256 and the SHA-256 of the certificate that signed it.
+
+- The file: `sha256sum MTGA-<version>.apk` must give the release's line.
+- The certificate: `apksigner verify --print-certs MTGA-<version>.apk` must give `ba03ab7dd2e037ea72478c6ebc3676e641da5adb642a9bec13bc978d3d81f395`.
+- Where it was built: `gh attestation verify MTGA-<version>.apk -R 213YaZ786/MTGA`.
 
 ## Having a problem?
 
 Open **Settings > Activity log**, tap "Save to Downloads", and attach the file to an issue. It lists what the app asked each server and what came back. It contains no personal data beyond the accounts you opened.
-
-## For developers
-
-Kotlin and Jetpack Compose, single module. Build with Android Studio or:
-
-```
-gradle :app:assembleDebug
-```
-
-Built with AGP 9.3 (built-in Kotlin) and Gradle 9.5.1, which needs Android Studio Quail 2 or later. Library updates arrive as Dependabot pull requests. CI builds a debug APK on every push. For a signed release, add the repository secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and `KEY_PASSWORD`.
 
 ## Thanks
 

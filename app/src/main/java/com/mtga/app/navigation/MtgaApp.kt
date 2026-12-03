@@ -49,6 +49,8 @@ import com.mtga.app.core.media.LocalOfflineMedia
 import com.mtga.app.core.media.OfflineMedia
 import com.mtga.app.core.link.XLink
 import org.koin.compose.koinInject
+import com.mtga.app.data.repository.SensitiveChecks
+import com.mtga.app.ui.component.LocalSensitiveChecks
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -148,7 +150,9 @@ fun MtgaApp() {
     CompositionLocalProvider(
         LocalUriHandler provides uris,
         // Every screen that shows media can now ask for the saved copy.
-        LocalOfflineMedia provides offlineMedia
+        LocalOfflineMedia provides offlineMedia,
+        // And for the mark of a post whose source gave none, before its media are drawn.
+        LocalSensitiveChecks provides koinInject<SensitiveChecks>()
     ) {
         MtgaNavHost(navController)
     }

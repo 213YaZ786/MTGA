@@ -26,6 +26,7 @@ import com.mtga.app.data.html.HtmlSource
 import com.mtga.app.data.html.HtmlTimelineParser
 import com.mtga.app.data.instances.InstanceStore
 import com.mtga.app.data.repository.FeedRepository
+import com.mtga.app.data.repository.SensitiveChecks
 import com.mtga.app.data.repository.TimelineRepository
 import com.mtga.app.data.rss.RssFeedParser
 import com.mtga.app.data.rss.RssSource
@@ -103,7 +104,21 @@ val appModule = module {
     single { RssFeedParser() }
     single { RssSource(get(), get(), get()) }
     single { HtmlSource(get(), get(), get(), get()) }
-    single { FeedRepository(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    single { FeedRepository(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
+    // Marks read from X's embed: stored posts take them, Liked and Archived lose a post read sensitive (the kit's toggles).
+    single {
+        val postMarks: PostMarks = get()
+        SensitiveChecks(
+            ask = SensitiveChecks.fromSyndication(get()),
+            settle = get<FeedCache>()::settleMarks,
+            forget = { ids ->
+                postMarks.marks.value.liked.filter { it.id in ids }.forEach(postMarks::toggleLike)
+                postMarks.marks.value.archived.filter { it.id in ids }.forEach(postMarks::toggleArchive)
+            },
+            file = java.io.File(androidContext().filesDir, "sensitive-marks.json"),
+            scope = get(named("appScope"))
+        )
+    }
     single { FxTwitterSource(get(), get(), get()) }
     single { LoadingNotice(androidContext()) }
     single { ArchiveSource(androidContext(), get(), get(), get(), get()) }

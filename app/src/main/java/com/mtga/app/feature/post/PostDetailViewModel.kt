@@ -27,7 +27,9 @@ sealed interface ThreadState {
 data class PostDetailUiState(
     val post: Post? = null,
     val lookingUp: Boolean = true,
-    val thread: ThreadState = ThreadState.Loading
+    val thread: ThreadState = ThreadState.Loading,
+    /** X marks the post sensitive: the page says so and shows nothing else (Frontr's PostDetailUiState.sensitive). */
+    val sensitive: Boolean = false
 ) {
     /** Neither the phone nor the server could produce the post. */
     val missing: Boolean get() = post == null && !lookingUp && thread !is ThreadState.Loading
@@ -79,6 +81,15 @@ class PostDetailViewModel(
             // from X is switched on, since X sees the request.
             val known = cache.find(id, from) ?: RecentPosts.get(id)
                 ?: if (settings.current.useXcomDirect) syndication.fetchPost(id) else null
+            // X's embed marks it sensitive: nothing of it is kept, and its replies are not asked for.
+            if (known?.sensitive == true) {
+                _state.value = PostDetailUiState(
+                    lookingUp = false,
+                    thread = ThreadState.Ready(Conversation(emptyList(), null, emptyList(), emptyList(), host = "", sensitive = true)),
+                    sensitive = true
+                )
+                return@launch
+            }
             _state.value = PostDetailUiState(post = known, lookingUp = false, thread = ThreadState.Loading)
             fetchThread()
         }
@@ -119,6 +130,12 @@ class PostDetailViewModel(
         when (val outcome = repository.loadConversation(handle, id)) {
             is Outcome.Success -> {
                 val conversation = outcome.value
+                // FeedRepository.loadConversation empties a sensitive post's conversation: the copy the phone showed
+                // goes with it, and the page says so alone (Frontr's PostDetailViewModel).
+                if (conversation.sensitive) {
+                    _state.value = PostDetailUiState(lookingUp = false, thread = ThreadState.Ready(conversation), sensitive = true)
+                    return
+                }
                 RecentPosts.remember(conversation)
                 // The post shown may have come from x.com's embed endpoint,
                 // which cuts long posts off at 280 characters. Nitter returns

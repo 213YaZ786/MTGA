@@ -25,6 +25,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.testTag
+import com.mtga.app.core.model.QuotedPost
+import com.mtga.app.data.repository.SensitiveChecks
+import com.mtga.app.data.repository.hasMedia
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,14 +92,22 @@ fun PostCard(
     modifier: Modifier = Modifier
 ) {
     val compact = LocalDisplayPrefs.current.compact
+    // X's mark, the post's own or the one read since (SensitiveChecks): a post read sensitive draws nothing at all.
+    val mark = post.sensitive ?: rememberKnownMark(post.id)
+    if (mark == true) return
+    // Media wait for the mark: one pane in their place, nothing of them composed, so nothing requested.
+    val markUi = rememberMarkUI(post.id, waits = mark == null && post.hasMedia)
     // A post is an object, so it gets a container of its own with air around
     // it, the same rounded zone the settings sections use. The hairline that
     // used to separate two posts is gone with it: two zones with a gap read as
     // two things without needing a line drawn between them.
     val shape = ShapeDefaults.ExtraLarge
     val tap = rememberHaptics()
-    // A tap opens the post, a long press the suite's long press menu, see PostActions.
-    val actions = rememberPostActions(post, onDownload)
+    // A tap opens the post, a long press the suite's long press menu, see PostActions. Its Save media saves only
+    // what the card shows: nothing while the mark is not read.
+    val markNow by rememberUpdatedState(mark)
+    val download = remember(onDownload) { { item: MediaItem -> if (markNow == false) onDownload(item) } }
+    val actions = rememberPostActions(post, download)
     // The zone is drawn twice, as SMS's ThreadScreen.kt draws its bubble (in place, and again as the held copy
     // without click handlers): [outer] places it, [clicks] is what the column answers to.
     // The copy flies no avatar to the opened post (one shared key, one element) and plays no film of its own.
@@ -144,28 +160,21 @@ fun PostCard(
                 )
             }
 
-            if (post.media.isNotEmpty()) {
-                MediaBlock(post = post, onDownload = onDownload, onOpen = onOpenMedia)
+            ContentHider(markUi, testID = if (copy) null else "mark-${post.id}") {
+                if (post.media.isNotEmpty()) {
+                    MediaBlock(post = post, onDownload = onDownload, onOpen = onOpenMedia)
+                }
             }
 
             // Nitter's order: poll, link card, quote, then the note.
             post.poll?.let { PollBlock(it) }
 
             post.card?.let { card ->
-                LinkCardBlock(card = card, onClick = { card.url?.let(onOpenLink) })
+                // While the mark is not read the card keeps its words and loses its picture.
+                LinkCardBlock(card = if (markUi != null) card.copy(imageUrl = null) else card, onClick = { card.url?.let(onOpenLink) })
             }
 
-            post.quoted?.let { quote ->
-                QuoteBlock(
-                    handle = quote.handle,
-                    name = quote.name,
-                    text = quote.text,
-                    note = quote.note,
-                    media = quote.media,
-                    unavailable = quote.unavailable,
-                    onClick = { onOpenLink(quote.permalink) }
-                )
-            }
+            post.quoted?.let { quote -> MarkedQuote(quote, onClick = { onOpenLink(quote.permalink) }) }
 
             post.note?.let { NoteBlock(it, maxLines = 6) }
 
@@ -470,12 +479,15 @@ internal fun QuoteBlock(
     note: CommunityNote? = null,
     media: List<MediaItem> = emptyList(),
     /** The tombstone's text when the quoted post is gone: nothing else is drawn. */
-    unavailable: String? = null
+    unavailable: String? = null,
+    /** Drawn in the media's place while the quoted post's mark is not read ([media] then empty). */
+    mediaPane: (@Composable () -> Unit)? = null
 ) {
     val tap = rememberHaptics()
     // AGPL-3.0, ported from Nitter, renderQuote: a quote that is not available is drawn as
     // its unavailable text alone, with no link of its own here (nothing to open).
     // https://github.com/zedeus/nitter/blob/master/src/views/tweet.nim#renderQuote
+    // A quote of a post X marks sensitive is drawn the same way, its words "Hidden post" (MarkedQuote).
     if (unavailable != null) {
         Surface(
             shape = ShapeDefaults.Large,
@@ -527,6 +539,7 @@ internal fun QuoteBlock(
             // not ported: the download button, the inline video and the saved copy of
             // MediaBlock (a quote's media are not saved, its video plays in its own post),
             // named and the webp thumbs, altText, video-download of Nitter.
+            mediaPane?.invoke()
             val hold = rememberMediaPolicy().hold
             if (media.isNotEmpty()) renderQuoteMedia(media) { photo, count ->
                 var revealed by remember(photo.previewUrl) { mutableStateOf(false) }
@@ -587,6 +600,128 @@ internal fun QuoteBlock(
             note?.let { NoteBlock(it, maxLines = 3) }
         }
     }
+}
+
+/** The marks read and kept (SensitiveChecks), for the cards; null in a picture drawn without the app: every mark unread. */
+val LocalSensitiveChecks = staticCompositionLocalOf<SensitiveChecks?> { null }
+
+/** The mark SensitiveChecks knows for [id]: true, false, or null while none is read. */
+@Composable
+internal fun rememberKnownMark(id: String?): Boolean? {
+    val checks = LocalSensitiveChecks.current ?: return null
+    val marks by checks.marks.collectAsState()
+    return when (id?.let(marks::get)) {
+        SensitiveChecks.Check.SENSITIVE -> true
+        SensitiveChecks.Check.CLEAR -> false
+        else -> null
+    }
+}
+
+/**
+ * What hides a post's media while its mark is read: null when nothing [waits]. While composed it asks SensitiveChecks
+ * for [id]'s mark (the card is on screen or about to be) and lets go when it leaves.
+ */
+@Composable
+internal fun rememberMarkUI(id: String?, waits: Boolean): ModerationUI? {
+    if (!waits) return null
+    val checks = LocalSensitiveChecks.current
+    if (id != null && checks != null) {
+        DisposableEffect(checks, id) {
+            checks.want(id)
+            onDispose { checks.release(id) }
+        }
+    }
+    val state = checks?.marks?.collectAsState()?.value?.get(id)
+    // A quote without an id has no mark to ask: it is not checked, and says so without Try again.
+    val failed = id == null || state == SensitiveChecks.Check.FAILED
+    return ModerationUI(
+        blurs = listOf(if (failed) "Couldn't check" else "Checking"),
+        running = !failed,
+        onRetry = if (failed && id != null && checks != null) ({ checks.retry(id) }) else null
+    )
+}
+
+// Ported from https://github.com/bluesky-social/social-app/blob/main/src/components/moderation/ContentHider.tsx#ContentHider
+// as Frontr's PostCard ports it (github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#ContentHider):
+// ContentHider draws its children as they are when modui has no blur, else ContentHiderActive, whose children are not
+// composed, so nothing of them is requested. Here every blur is noOverride: no Show, the pane gives way only when the
+// mark is read false; read true the card itself is gone. The pane is drawn as EmptyZone draws its centred column: the
+// words in the theme's colour, the kit's LoadingMark beside them while the mark is read, the kit's BoldButton under
+// them when it could not be. No ground: nothing on it is a tap but the button.
+// not ported: ignoreMute, isJustAMute (muted words fold a post in FoldedPost), useLabelInfo, useGlobalLabelStrings, ModerationDetailsDialog, useModerationDetailsDialogControl, labelDefs, setOverride (nothing marked can be shown), activeStyle, gtMobile (the card sets the width)
+/** What a hider is told, as Bluesky's ModerationUI: the names of its blurs, whether the mark is being read, and Try again. */
+internal class ModerationUI(val blurs: List<String>, val running: Boolean = false, val onRetry: (() -> Unit)? = null, val noOverride: Boolean = true)
+
+@Composable
+internal fun ContentHider(
+    modui: ModerationUI?,
+    testID: String? = null,
+    style: Modifier = Modifier,
+    children: @Composable () -> Unit
+) {
+    val blur = modui?.blurs?.firstOrNull()
+    if (blur == null) {
+        children()
+        return
+    }
+    ContentHiderActive(testID, modui, style)
+}
+
+@Composable
+private fun ContentHiderActive(testID: String?, modui: ModerationUI, style: Modifier) {
+    val t = MaterialTheme.colorScheme
+    val labelName = modui.blurs.first()
+    Column(
+        modifier = style
+            .then(if (testID != null) Modifier.testTag(testID) else Modifier)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (modui.running) LoadingMark(size = 20.dp)
+            Text(
+                labelName,
+                style = MaterialTheme.typography.titleMedium,
+                color = t.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+        }
+        modui.onRetry?.let { onPress ->
+            BoldButton(onClick = onPress) { Text("Try again") }
+        }
+    }
+}
+
+// Ported from https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/ui/component/PostCard.kt#QuoteBlock
+// (the quote as the card calls it, every field handed on), with its own mark: a quote of a post X marks sensitive is
+// drawn as Nitter's unavailable quote, its words "Hidden post"; a quote whose mark is not read keeps its text and has
+// the mark's pane in its media's place.
+// not ported: QuoteBlock (called as it is, above)
+@Composable
+internal fun MarkedQuote(quote: QuotedPost, onClick: () -> Unit) {
+    val mark = quote.sensitive ?: rememberKnownMark(quote.quotedId)
+    if (mark == true) {
+        QuoteBlock(handle = "", name = "", text = "", onClick = {}, unavailable = "Hidden post")
+        return
+    }
+    val quoteUi = rememberMarkUI(quote.quotedId, waits = mark == null && quote.unavailable == null && quote.media.isNotEmpty())
+    QuoteBlock(
+        handle = quote.handle,
+        name = quote.name,
+        text = quote.text,
+        note = quote.note,
+        media = if (quoteUi != null) emptyList() else quote.media,
+        unavailable = quote.unavailable,
+        mediaPane = quoteUi?.let { ui -> { ContentHider(ui) {} } },
+        onClick = onClick
+    )
 }
 
 /**
