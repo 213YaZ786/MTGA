@@ -64,6 +64,29 @@ class SavedMediaScreenshotTest : ScreenshotBase() {
     @Test
     fun withFilesEdge() = captureEdge("saved_media_files", interact = ::settle) { Page(files) }
 
+    // Point 78: saved media of many accounts, drawn once scrolled by a swipe under a 48 dp status bar
+    // (ScreenshotBase's statusBarThenSwipe, after the post page's `scrolled`).
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#scrolled
+    private val manyFiles = files.copy(
+        rows = files.rows + (1..8).flatMap { n ->
+            listOf(
+                SavedHeader("reader$n", files = 3, appFiles = 3, appBytes = 2_400_000),
+                SavedPostBar("18500000000000007%02d".format(n), files = 3, appBytes = 2_400_000),
+                SavedCell("18500000000000007%02d".format(n), 0, null, video = false),
+                SavedCell("18500000000000007%02d".format(n), 1, null, video = false),
+                SavedCell("18500000000000007%02d".format(n), 2, null, video = true)
+            )
+        },
+        fileCount = 30,
+        appBytes = 67_500_000
+    )
+
+    @Test
+    fun scrolled() = capture("saved_media_scrolled", interact = {
+        settle()
+        statusBarThenSwipe()
+    }, phoneOnly = true) { Page(manyFiles) }
+
     @Test
     fun empty() = capture("saved_media_empty", interact = ::settle) { Page(empty) }
 

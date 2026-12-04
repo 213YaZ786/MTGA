@@ -1,8 +1,15 @@
 package com.mtga.app.screenshot
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.abs
+import org.junit.Assert.assertTrue
 import com.mtga.app.core.model.Conversation
 import com.mtga.app.core.model.Post
 import com.mtga.app.core.model.PostKind
@@ -26,8 +33,9 @@ import org.robolectric.annotation.GraphicsMode
  * capsule, the post straight on the page, its counts and three round actions in one row, the heading "N replies" once,
  * then the replies. Four states, each on a phone and a tablet by day and by night, then at 200 % text and on a 360 dp
  * phone: post_page_short (a short post and two replies), post_page_thread (what it answers, the author's thread, a long
- * text and three chains), post_page_none ("No replies yet"), post_page_loading. Koin is started with the app's module,
- * since the page asks for the downloader and the settings.
+ * text and three chains), post_page_none ("No replies yet"), post_page_loading, and post_page_scrolled (point 76: a
+ * long thread swiped up under a 48 dp status bar). Koin is started with the app's module, since the page asks for the
+ * downloader and the settings.
  * Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#PostPageScreenshotTest
  * not ported: Frontr's comment tree (CommentLine, loadingMore, failedMore: X's replies come as chains of cards here),
  * withCommentsPlain (PagesPlainScreenshotTest draws the page with glass off), wrapEdge (captureEdge's 360 dp at 200 %
@@ -136,6 +144,42 @@ class PostPageScreenshotTest : ScreenshotBase() {
         } finally {
             compose.mainClock.autoAdvance = true
         }
+    }
+
+    // Scrolled by a real swipe up under a 48 dp status bar (point 76, Frontr's point 78): every row shows up to the
+    // window's top, no band under the status bar. Beyond the picture, the swipe's frame is read: pixels of the text's
+    // own colour lie above the status bar's bottom, where the soft edge left only the ground.
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#scrolled
+    // (statusBarThenSwipe, sendInsets and swipe are ScreenshotBase's, for every page's test).
+    // not ported: Frontr's longLines of comments (X's replies come as chains here, longThread below)
+    @Test
+    fun scrolled() = capture("post_page_scrolled", interact = { statusBarThenSwipe(); assertTextInBand() }) {
+        textColour = MaterialTheme.colorScheme.onSurface
+        Page(longThread, long)
+    }
+
+    // Enough replies for the page to scroll on the tablet too.
+    private val longThread = ready(
+        long, listOf(before), listOf(after),
+        replies + (1..12).map { n ->
+            listOf(reply("18500000000000001%02d".format(n), "reader$n", "Reader $n", "Watched the replay twice, the pump swap was clear from start to end.", n, 40 - n))
+        }
+    )
+
+    // The colour the page's text is drawn in, read inside the theme of the picture being drawn.
+    private var textColour = Color.Unspecified
+
+    // The band from the window's top to the status bar's bottom holds pixels of the text's colour (a few steps of
+    // anti-aliasing allowed), read from the root's image as the draft filmstrips read theirs (captureToImage).
+    private fun assertTextInBand() {
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+        val band = minOf(statusBarPixels(), pixels.height)
+        var textPixels = 0
+        for (y in 0 until band) for (x in 0 until pixels.width) {
+            val c = pixels[x, y]
+            if (abs(c.red - textColour.red) < 0.08f && abs(c.green - textColour.green) < 0.08f && abs(c.blue - textColour.blue) < 0.08f) textPixels++
+        }
+        assertTrue("text pixels above the status bar's bottom ($textPixels)", textPixels > 0)
     }
 
     @Test

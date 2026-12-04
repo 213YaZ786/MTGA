@@ -31,9 +31,13 @@
     <uses-permission android:name="com.yaz.store.permission.DOOR" />
 
     <!-- Package visibility (https://developer.android.com/training/package-visibility) without QUERY_ALL_PACKAGES:
-         Store only. -->
+         Store (StoreLink's header) and our other readers, whose links the link sheet opens in them (OurReaders).
+         Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/AndroidManifest.xml#queries -->
     <queries>
         <package android:name="com.yaz.store" />
+        <package android:name="com.yid.app" />
+        <package android:name="com.linkedout.app" />
+        <package android:name="com.frontr.app" />
     </queries>
 
     <application

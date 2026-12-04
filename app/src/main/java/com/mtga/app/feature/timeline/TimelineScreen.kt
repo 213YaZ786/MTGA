@@ -128,6 +128,8 @@ fun TimelineScreen(
     onOpenSearch: () -> Unit,
     onOpenFolders: () -> Unit,
     onOpenProfile: (String) -> Unit,
+    /** Raised by a tap on Home's tab while Home is shown: the list goes back to its top (MtgaApp's go, point 76). */
+    scrollToTop: Int = 0,
     viewModel: TimelineViewModel = koinViewModel()
 ) {
     val loaded by viewModel.state.collectAsState()
@@ -188,6 +190,9 @@ fun TimelineScreen(
         places = feedPlaces,
         enabled = settings.keepPlace && special == null
     )
+    // Jerboa's lazyListState.animateScrollToItem(0) on its Home tab tapped again, as Frontr's MainTabs tells its tabs
+    // (MtgaApp's go cites both).
+    LaunchedEffect(scrollToTop) { if (scrollToTop > 0) listState.animateScrollToItem(0) }
 
     val scope = rememberCoroutineScope()
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }
@@ -526,6 +531,8 @@ fun TimelineScreen(
                             // means read: a border flashed on every card for
                             // one frame at launch would be worse than none.
                             unread = marksReady && post.id !in readIds,
+                            // A read post's text dimmed (point 77), in Home, the folders, Liked and Archived.
+                            read = marksReady && post.id in readIds,
                             onClick = { onOpenPost(post) },
                             onOpenProfile = onOpenProfile,
                             onOpenLink = { uriHandler.openUri(it) },

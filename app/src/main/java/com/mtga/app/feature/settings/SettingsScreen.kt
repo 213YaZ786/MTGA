@@ -77,6 +77,7 @@ import com.mtga.app.ui.component.ZoneAlertDialog
 import com.mtga.app.ui.icon.MtgaIcons
 import com.mtga.app.ui.theme.TEXT_SCALES
 import com.mtga.app.ui.theme.textScaleLabel
+import com.mtga.app.ui.theme.textScaleOf
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import com.mtga.app.data.mute.MutedWordStore
@@ -576,7 +577,8 @@ fun SettingsScreen(
         OpenDialog.TEXT_SIZE -> ChoiceDialog(
             title = "Text size",
             options = TEXT_SCALES.map { it to textScaleLabel(it) },
-            selected = settings.textScale,
+            // A 0.9 stored by an older version shows Default chosen (point 77).
+            selected = textScaleOf(settings.textScale),
             onPick = viewModel::setTextScale,
             onDismiss = { dialog = OpenDialog.NONE }
         )

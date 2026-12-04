@@ -171,6 +171,19 @@ class FoldersScreenshotTest : ScreenshotBase() {
         )
     }
 
+    // Point 78: many folders, Tech open with many accounts (the page opens one folder at a time), drawn once scrolled
+    // by a swipe under a 48 dp status bar (ScreenshotBase's statusBarThenSwipe, after the post page's `scrolled`).
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#scrolled
+    private val manyRows = rows + (1..10).map { n ->
+        AccountRow("reader$n", "Reader $n", null, FIXED_NOW, folder = "Tech")
+    }
+
+    @Test
+    fun scrolled() = capture("folders_screen_scrolled", interact = {
+        settle()
+        statusBarThenSwipe()
+    }, phoneOnly = true) { Page(manyFolders, manyRows, "Tech") }
+
     @Test
     fun three() = capture("folders_screen_three", interact = ::settle) { Page(folders, rows) }
 

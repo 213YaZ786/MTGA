@@ -1,5 +1,11 @@
 package com.mtga.app.screenshot
 
+import android.view.View
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
+import kotlin.math.roundToInt
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -102,9 +108,11 @@ abstract class ScreenshotBase {
         interact: () -> Unit = {},
         window: Boolean = false,
         plain: Boolean = false,
+        /** The phone alone, by day and by night: a page scrolled under the status bar (point 78). */
+        phoneOnly: Boolean = false,
         body: @Composable () -> Unit
     ) {
-        (if (plain) devices.take(1) else devices).forEach { (device, qualifiers) ->
+        (if (plain || phoneOnly) devices.take(1) else devices).forEach { (device, qualifiers) ->
             RuntimeEnvironment.setQualifiers(qualifiers)
             listOf(false, true).forEach { night ->
                 // The activity keeps the saved state of the screen drawn before (a section opened, a scroll): a key per
@@ -136,6 +144,45 @@ abstract class ScreenshotBase {
                 }
             }
         }
+    }
+
+    // A page scrolled by a real swipe up under a phone's status bar, 48 dp, sent to the page before the swipe, so what
+    // scrolls under it is seen (point 76 for the post page, point 78 for every page).
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#scrolled
+    // (statusBarThenSwipe, sendInsets, dispatchApplyWindowInsets and swipe, here in the base so every page's test takes
+    // them). not ported: Frontr's comments and its other pictures (each page draws its own).
+    protected fun statusBarThenSwipe() {
+        val top = statusBarPixels()
+        sendInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, top, 0, 0))
+        compose.waitForIdle()
+        swipe()
+    }
+
+    // The 48 dp of the status bar statusBarThenSwipe sends, in the window's pixels.
+    protected fun statusBarPixels(): Int = (48 * compose.activity.resources.displayMetrics.density).roundToInt()
+
+    // Ported from https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/src/androidDeviceTest/kotlin/androidx/compose/foundation/layout/WindowInsetsPaddingTest.kt#sendInsets
+    // not ported: the rest of WindowInsetsPaddingTest (InsetsView, its padding tests, setUseTestInsets: internal to
+    // foundation-layout), only sendInsets and dispatchApplyWindowInsets; the insets go to the activity's content view.
+    protected fun sendInsets(type: Int, sentInsets: Insets): WindowInsetsCompat {
+        val insets = WindowInsetsCompat.Builder().setInsets(type, sentInsets).build()
+        return dispatchApplyWindowInsets(insets)
+    }
+
+    private fun dispatchApplyWindowInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
+        return compose.runOnIdle {
+            val windowInsets = insets.toWindowInsets()!!
+            val view = compose.activity.findViewById<View>(android.R.id.content)
+            val returnedInsets = view.dispatchApplyWindowInsets(windowInsets)
+            WindowInsetsCompat.toWindowInsetsCompat(returnedInsets, view)
+        }
+    }
+
+    // A real swipe up on the root, then idle, as the draft scrolls its page.
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#swipe
+    protected fun swipe() {
+        compose.onRoot().performTouchInput { swipeUp() }
+        compose.waitForIdle()
     }
 
     // Edge pictures of a draft, phone and day only: the screen at 200 % text and on a 360 dp phone. The font scale is

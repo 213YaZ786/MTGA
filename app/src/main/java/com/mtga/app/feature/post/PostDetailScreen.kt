@@ -112,8 +112,10 @@ fun PostDetailScreen(
     val post = state.post
 
     // No top capsule (requests.md point 72): the system back returns, Share and Copy link are among the post's own
-    // buttons. The page's ground is painted under the whole app, see MainActivity; the list scrolls full screen, its
-    // top edge fading under the status bar as FloatingFrame's softEdge does for SettingsScreen and SearchScreen.
+    // buttons. The page's ground is painted under the whole app, see MainActivity; the list scrolls full screen with
+    // no fade at its top (point 76, Frontr's point 78): every row shows up to the window's top, under the status bar.
+    // PostPage turns FloatingFrame's softEdge off, the kit's own switch, as View.setVerticalFadingEdgeEnabled(false)
+    // (https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/view/View.java#setVerticalFadingEdgeEnabled).
     // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostDetailScreen
     // (its Scaffold and FloatingTopBar left out; onBack stays in the route's signature).
     val listState = rememberLazyListState()
@@ -179,9 +181,11 @@ internal fun SensitivePost(modifier: Modifier = Modifier) {
 
 /**
  * The page itself, the screen's pieces over data handed in (the screenshot test draws it with fixed data): the frame
- * with its soft top edge under the status bar, then the conversation. The frame is the one SearchScreen uses.
- * Frontr's PostPage (PostDetailScreen.kt, the same file cited above); MTGA keeps its hashtags and the bot check a
- * person can pass ([onVerify]).
+ * with no fade at its top, rows running under the status bar (point 76), then the conversation. The frame is the one
+ * SearchScreen uses. Ported from
+ * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostPage
+ * MTGA keeps its hashtags and the bot check a person can pass ([onVerify]).
+ * not ported: loadingMore, failedMore and onLoadMore (X's conversation arrives whole, it has no partial of more comments)
  */
 @Composable
 internal fun PostPage(
@@ -198,7 +202,7 @@ internal fun PostPage(
     FloatingFrame(
         bottom = navigationBarBottom(),
         scroll = listState,
-        softEdge = true,
+        softEdge = false,
         top = {}
     ) { padding ->
         ConversationView(

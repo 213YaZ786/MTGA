@@ -80,6 +80,22 @@ class ActivityLogScreenshotTest : ScreenshotBase() {
     @Test
     fun withEntriesEdge() = captureEdge("activity_log_entries", interact = ::settle) { Log(entries) }
 
+    // Point 78: a long log, drawn once scrolled by a swipe under a 48 dp status bar (ScreenshotBase's
+    // statusBarThenSwipe, after the post page's `scrolled`).
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#scrolled
+    private val manyEntries = entries + (1..20).map { n ->
+        RequestLog.Entry(
+            FIXED_NOW - 11_000 + n * 500L, RequestLog.Kind.PROFILE, "https://api.fxtwitter.com/2/profile/reader$n/statuses",
+            httpStatus = 200, bodyBytes = 2_000 + n, durationMillis = 200L + n, outcome = "ok", detail = "profile read"
+        )
+    }
+
+    @Test
+    fun scrolled() = capture("activity_log_scrolled", interact = {
+        settle()
+        statusBarThenSwipe()
+    }, phoneOnly = true) { Log(manyEntries) }
+
     @Test
     fun empty() = capture("activity_log_empty", interact = ::settle) { Log(emptyList()) }
 

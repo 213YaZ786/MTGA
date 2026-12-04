@@ -40,13 +40,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.mtga.app.core.media.rememberMediaSource
 import com.mtga.app.core.model.CommunityNote
@@ -85,6 +90,8 @@ fun PostCard(
     showStats: Boolean = true,
     /** Arrived since the last visit and not yet scrolled past. */
     unread: Boolean = false,
+    /** Already read (ReadMarks): in a feed the text is dimmed; the post's own page leaves it false (point 77). */
+    read: Boolean = false,
     /** Opens the author's profile when the name row or the avatar is tapped (a repost's author for a repost); null leaves the header opening the post. */
     onOpenProfile: ((String) -> Unit)? = null,
     /** The words typed in Search, marked in the text; empty marks nothing (Frontr's PostCard `marks`). */
@@ -147,6 +154,16 @@ fun PostCard(
                 NameRow(post, unread, Modifier.weight(1f))
             }
 
+            // A read post's text (point 77), as Infinity's onBindViewHolder (AGPL-3.0, this part stays under it):
+            // https://github.com/Docile-Alligator/Infinity-For-Reddit/blob/master/app/src/main/java/ml/docilealligator/infinityforreddit/adapters/PostRecyclerViewAdapter.java#L678-L690
+            // `if (mHandleReadPost && post.isRead()) titleTextView.setTextColor(mReadPostTitleColor)`: here the theme's
+            // onSurfaceVariant on the text, as Frontr's PostCard sets it on its title and body
+            // (https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#PostCard);
+            // the name line, the media and the counts keep their colours. An X post has no title: its text is the body.
+            // not ported: setItemViewBackgroundColor (the card's ground stays the zone's), mDisplaySubredditName's icon
+            // load through Glide (the card's Avatar draws the author's picture already), getItem and currentPosition (a
+            // list row); Frontr's title, spoiler hider, Show more and onOpenUser (X's posts have none of them here).
+            val readPostTitleColor = if (read) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
             // The content takes the whole width of the card, under the header.
             if (post.text.isNotBlank()) {
                 // The hashtags and cashtags in the link colour, as the post's page draws them.
@@ -156,6 +173,7 @@ fun PostCard(
                 Text(
                     if (marks.isBlank()) remember(post.text, tagColor) { colourHashtags(post.text, tagColor) }
                     else rememberMarkedText(post.text, marks),
+                    color = readPostTitleColor,
                     style = MaterialTheme.typography.bodyLarge
                 )
             }
@@ -189,7 +207,10 @@ fun PostCard(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = if (compact) 3.dp else 5.dp)
                 .then(actions.tracker),
-            Modifier.combinedClickable(onClick = { tap.tick(); onClick() }, onLongClick = actions::open),
+            // TalkBack says "Read" in the card's state, as the text's colour shows it.
+            Modifier
+                .combinedClickable(onClick = { tap.tick(); onClick() }, onLongClick = actions::open)
+                .then(if (read) Modifier.semantics { stateDescription = "Read" } else Modifier),
             false
         )
         PostActionsOverlay(actions) {
@@ -223,9 +244,19 @@ internal fun Avatar(
                 modifier = Modifier.size(size)
             )
         } else {
+            // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#Avatar
+            // The letter's size comes from the tile, never from the font scale (point 78): LetterTileDrawable's
+            // textSize = letter_to_tile_ratio (67 %, Contacts' res/values/dimens.xml) * the tile's smaller side,
+            // https://android.googlesource.com/platform/packages/apps/Contacts/+/refs/heads/main/src/com/android/contacts/lettertiles/LetterTileDrawable.java#draw
+            // so at 200 % text the letter stays inside its circle. Here the dp are given back as sp by dividing by the
+            // font scale. not ported: drawLetterTile's centring on the glyph's exact bounds (sRect.exactCenterY), the
+            // line box centres the letter; avatarLetter (Reddit's "r/" and "u/" prefixes, X names have none);
+            // itemLeadingAvatarColor and itemLeadingAvatarLabelColor (Frontr's colour roles, outside this point).
+            val letter = (size.value * 0.67f / LocalDensity.current.fontScale).sp
+            val mLetter = name.take(1).uppercase()
             Text(
-                name.take(1).uppercase(),
-                style = MaterialTheme.typography.titleMedium,
+                mLetter,
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = letter, lineHeight = letter),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -277,14 +308,19 @@ private fun NameRow(post: Post, unread: Boolean, modifier: Modifier = Modifier) 
                 Text(time, style = metaStyle, color = metaColor, maxLines = 1, softWrap = false)
             } else {
                 Text(
-                    "@${post.authorHandle},",
+                    "@${post.authorHandle}",
                     style = metaStyle,
                     color = metaColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                Text(" $time", style = metaStyle, color = metaColor, maxLines = 1, softWrap = false)
+                // The comma starts the time, outside the clipped handle, which cut its tail (point 77, Frontr's
+                // point 62), as Frontr's NameRow sets ", $time" after "u/$author":
+                // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#NameRow
+                // not ported: NameRow's exactTouch, commentUser and onOpenUser (the whole header opens the profile here,
+                // requests.md point 68), relatedHandle's "u/" line (X names the author by its handle).
+                Text(", $time", style = metaStyle, color = metaColor, maxLines = 1, softWrap = false)
             }
         }
     }

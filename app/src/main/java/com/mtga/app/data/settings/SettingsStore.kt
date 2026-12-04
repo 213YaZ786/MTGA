@@ -128,7 +128,12 @@ data class Settings(
      * How old an account's last read may be at launch before it is read again (reader kit LaunchRefresh), saved by
      * name. An unknown name in the file falls back to the default with the rest of the settings (see load).
      */
-    val launchRefresh: SyncFrequency = defaultSyncFrequency
+    val launchRefresh: SyncFrequency = defaultSyncFrequency,
+    /**
+     * Search's recent searches, the newest first, at most ten (point 77), as Frontr's SettingsStore keeps them for its
+     * SearchViewModel. settings.json lies in filesDir, which the backup and transfer rules leave out: on the phone only.
+     */
+    val recentSearches: List<String> = emptyList()
 )
 
 /**

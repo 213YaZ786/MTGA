@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mtga.app.core.model.Post
+import com.mtga.app.core.model.PostStats
 import com.mtga.app.di.appModule
 import com.mtga.app.navigation.LocalReadableInset
 import com.mtga.app.ui.component.PostCard
@@ -83,6 +86,36 @@ class TimeLineDraftScreenshotTest : ScreenshotBase() {
 
     @Test
     fun draftEdge() = captureEdge("time_line_draft") { Feed() }
+
+    // Point 77 (2): a post already read under one not read, as Home lays them out; the read one's text in
+    // onSurfaceVariant, its name line, counts and time unchanged, "Read" in its state for TalkBack.
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostCardScreenshotTest.kt#cards
+    // (a Column under the system bars, the real cards with fixed data, the first unread).
+    // not ported: cards' ScreenBanner (Home's top is not this picture's subject) and its comment card (Reddit's).
+    private val unreadPost = posts[0].copy(stats = PostStats(replies = 3, reposts = 1, likes = 12))
+    private val readPost = posts[1].copy(
+        text = "A handle that is much too long for the line.\n\nRead an hour ago, its text dimmed, its counts as they were.",
+        stats = PostStats(replies = 8, reposts = 2, likes = 40)
+    )
+
+    @Composable
+    private fun ReadCards() {
+        Column(
+            Modifier.windowInsetsPadding(WindowInsets.statusBars).padding(horizontal = LocalReadableInset.current),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            PostCard(post = unreadPost, onClick = {}, onOpenLink = {}, onDownload = {}, unread = true)
+            PostCard(post = readPost, onClick = {}, onOpenLink = {}, onDownload = {}, read = true)
+        }
+    }
+
+    @Test
+    fun read() = capture("home_read", interact = {
+        compose.onNode(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Read")).assertExists()
+    }) { ReadCards() }
+
+    @Test
+    fun readEdge() = captureEdge("home_read") { ReadCards() }
 
     @Composable
     private fun Feed() {

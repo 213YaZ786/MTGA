@@ -71,6 +71,17 @@ class SettingsScreenshotTest : ScreenshotBase() {
     @Test
     fun appearancePlain() = screen("settings_appearance", "Appearance", plain = true)
 
+    // Point 78: a section open (Appearance, the longest), drawn once scrolled by a swipe under a 48 dp status bar
+    // (ScreenshotBase's statusBarThenSwipe, after the post page's `scrolled`).
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#scrolled
+    @Test
+    fun scrolled() = capture("settings_scrolled", interact = {
+        compose.tap("Appearance")
+        statusBarThenSwipe()
+    }, phoneOnly = true) {
+        SettingsScreen(onOpenDiagnostics = {}, onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {})
+    }
+
     @Test
     fun media() = screen("settings_media", "Media")
 

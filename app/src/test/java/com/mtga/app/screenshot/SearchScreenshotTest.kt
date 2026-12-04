@@ -1,6 +1,9 @@
 package com.mtga.app.screenshot
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mtga.app.core.model.Post
 import com.mtga.app.core.model.PostStats
@@ -104,4 +107,62 @@ class SearchScreenshotTest : ScreenshotBase() {
 
     @Test
     fun nomatchEdge() = captureEdge("search_screen_nomatch", interact = ::settle) { Search("zzzz", emptyList()) }
+
+    // Point 78: results enough to scroll on a phone, drawn once scrolled by a swipe under a 48 dp status bar
+    // (ScreenshotBase's statusBarThenSwipe, after the post page's `scrolled`).
+    // Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/screenshot/PostPageScreenshotTest.kt#scrolled
+    private val manyResults = results + (1..10).map { n ->
+        Post(
+            id = "18500000000000008%02d".format(n), authorHandle = "reader$n", authorName = "Reader $n",
+            text = "Watched the Artemis rollout from the causeway this morning, the rocket looked enormous.",
+            publishedAtMillis = FIXED_NOW - (n + 3) * 60 * 60 * 1000L,
+            permalink = "https://x.com/reader$n/status/18500000000000008%02d".format(n),
+            stats = PostStats(replies = n, reposts = 2 * n, likes = 10 * n)
+        )
+    }
+
+    @Test
+    fun scrolled() = capture("search_scrolled", interact = {
+        settle()
+        statusBarThenSwipe()
+    }, phoneOnly = true) { Search("artemis", manyResults) }
+
+    // Point 77 (3): the field empty over the recent searches, the newest first, the longest one a whole question; then
+    // the same in Arabic, right to left. Written as this class's empty() above, the list given to SearchContent as
+    // Now in Android's RecentSearchesBodyPreview gives its queries
+    // (https://github.com/android/nowinandroid/blob/main/feature/search/impl/src/main/kotlin/com/google/samples/apps/nowinandroid/feature/search/impl/SearchScreen.kt#RecentSearchesBodyPreview).
+    // not ported: the preview's NiaTheme and its own query list (ScreenshotBase draws the app's theme; the queries are
+    // what an X reader types)
+    private val recentSearchQueries = listOf(
+        "artemis", "@NASA",
+        "which launch window did the crew pick for the second flight around the moon and why", "spacewalk", "#ISS"
+    )
+
+    private val arabicQueries = listOf("محطة الفضاء", "نورة", "متى تنطلق الرحلة الثانية حول القمر ومن يقود طاقمها", "إطلاق")
+
+    @Composable
+    private fun Recent(queries: List<String>) {
+        SearchContent(
+            state = SearchUiState(query = "", loaded = true, savedCount = 1_204, results = emptyList()),
+            typed = "",
+            showCounts = true,
+            onQueryChange = {},
+            onOpenPost = {},
+            onOpenProfile = {},
+            onDownload = { _, _ -> },
+            focusRequest = false,
+            recentSearchQueries = queries
+        )
+    }
+
+    @Test
+    fun recent() = capture("search_recent", interact = ::settle) { Recent(recentSearchQueries) }
+
+    @Test
+    fun recentEdge() = captureEdge("search_recent", interact = ::settle) { Recent(recentSearchQueries) }
+
+    @Test
+    fun recentArabic() = capture("search_recent_arabic", interact = ::settle) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Recent(arabicQueries) }
+    }
 }

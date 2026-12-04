@@ -65,6 +65,7 @@ import com.mtga.app.core.common.solvableChallenge
 import com.mtga.app.navigation.LocalReadableInset
 import com.mtga.app.core.media.MediaDownloader
 import com.mtga.app.data.settings.SettingsStore
+import com.mtga.app.data.read.ReadMarks
 import com.mtga.app.core.model.Feed
 import com.mtga.app.core.model.MediaItem
 import com.mtga.app.core.model.MediaType
@@ -129,6 +130,10 @@ fun FeedScreen(
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
     val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
+    // The posts Home has seen go by, dimmed here too (point 77); unknown until the file is read.
+    val readMarks: ReadMarks = koinInject()
+    val readIds by readMarks.read.collectAsState()
+    val marksReady by readMarks.readyState.collectAsState()
     var revealed by remember { mutableStateOf(setOf<String>()) }
     val listState = rememberLazyListState()
     // Post id, attachments, start index. The id is what lets the viewer find
@@ -300,6 +305,7 @@ fun FeedScreen(
                 }
                 PostCard(
                     post = post,
+                    read = marksReady && post.id in readIds,
                     onClick = { onOpenPost(post) },
                     onOpenProfile = onOpenProfile,
                     onOpenLink = { uriHandler.openUri(it) },

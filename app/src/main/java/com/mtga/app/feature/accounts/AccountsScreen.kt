@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -89,8 +90,14 @@ import org.koin.androidx.compose.koinViewModel
 fun AccountsScreen(
     onOpenFeed: (String) -> Unit,
     onOpenFolders: () -> Unit,
+    /** Raised by a tap on this tab while it is shown: the list goes back to its top (MtgaApp's go, point 76). */
+    scrollToTop: Int = 0,
     viewModel: AccountsViewModel = koinViewModel()
 ) {
+    val listState = rememberLazyListState()
+    // Jerboa's lazyListState.animateScrollToItem(0) on its tab tapped again, as Frontr's MainTabs tells its tabs
+    // (MtgaApp's go cites both).
+    LaunchedEffect(scrollToTop) { if (scrollToTop > 0) listState.animateScrollToItem(0) }
     val rows by viewModel.rows.collectAsState()
     val folders by viewModel.folders.collectAsState()
     var filing by remember { mutableStateOf<AccountRow?>(null) }
@@ -217,6 +224,7 @@ fun AccountsScreen(
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             // The banner and the search field are rows of the list, so the
             // whole screen scrolls, under the status bar too.

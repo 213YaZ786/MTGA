@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalUriHandler
@@ -375,11 +376,26 @@ private fun MainTabs(
     }
 
     val haptics = rememberHaptics()
+    // One count per tab, raised by a tap on that tab while it is shown (go, below).
+    val scrollToTop = remember { tabs.map { mutableIntStateOf(0) } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val side = WidthClass.of(maxWidth).usesSideDock
 
+        // A tap on the tab already shown brings its list to the top (point 76), as Jerboa's onInnerSelectTab
+        // (AGPL-3.0, this part stays under it): `if (currentRoute == tab.name && tab == NavTab.Home)
+        // lazyListState.animateScrollToItem(0)`; here every tab with a list (Home, Accounts) is told by a count it
+        // watches, the dock (the kit's) reporting every tap through onSelect, the shown one included. Taken as
+        // Frontr's MainTabs does it:
+        // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/navigation/FrontrApp.kt#MainTabs
+        // https://github.com/LemmyNet/jerboa/blob/main/app/src/main/java/com/jerboa/ui/components/home/BottomNavScreen.kt#BottomNavScreen
+        // not ported: BottomNavScreen's drawer, snackbar, login check (onSelectTab, needsLogin) and NavHost (MTGA's
+        // tabs are a pager, read without an account); MainTabs' other pieces were MTGA's already (pager, guide, dock).
         fun go(index: Int) {
+            if (index == pager.currentPage && pager.currentPageOffsetFraction == 0f) {
+                scrollToTop[index].intValue++
+                return
+            }
             // Firm: moving to another tab is taking the whole screen somewhere
             // else, not pressing a button on the one you are reading.
             if (index != pager.currentPage) haptics.firm()
@@ -463,12 +479,13 @@ private fun MainTabs(
                             onOpenPost = onOpenPost,
                             onOpenSearch = onOpenSearch,
                             onOpenFolders = onOpenFolders,
-                            onOpenProfile = onOpenFeed
+                            onOpenProfile = onOpenFeed,
+                            scrollToTop = scrollToTop[page].intValue
                         )
                         // Every scrolling screen takes the inset, so no margin of a
                         // tablet is a dead zone. Up to 2.9.7 these two did not.
                         TopDestination.ACCOUNTS -> ReadableScroll {
-                            AccountsScreen(onOpenFeed = onOpenFeed, onOpenFolders = onOpenFolders)
+                            AccountsScreen(onOpenFeed = onOpenFeed, onOpenFolders = onOpenFolders, scrollToTop = scrollToTop[page].intValue)
                         }
                         TopDestination.SETTINGS -> ReadableScroll {
                             SettingsScreen(
