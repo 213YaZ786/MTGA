@@ -1,0 +1,13 @@
+Nouveau
+Les publications que X marque sensibles ne sont jamais affichées.
+Un lien Bluesky, LinkedIn ou Reddit s'ouvre dans notre lecteur.
+Recherches récentes.
+Publication lue atténuée.
+Touchez l'onglet affiché pour revenir en haut.
+Apparence Material 3 Expressive.
+
+Corrections
+La page d'une publication s'affiche jusqu'en haut.
+Une publication en arabe se lit de droite à gauche.
+Dossiers : noms entiers, menu par appui long.
+La lettre d'un avatar reste entière en grand texte.

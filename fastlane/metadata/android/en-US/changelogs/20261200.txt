@@ -1,0 +1,13 @@
+New
+Posts X marks sensitive are never shown.
+A link to Bluesky, LinkedIn or Reddit opens in our reader.
+Recent searches, each removable.
+A read post is dimmed.
+Tap the tab you are on to go back to the top.
+Material 3 Expressive look.
+
+Fixes
+A post's page shows up to the top of the screen.
+A post in Arabic reads from the right.
+Folders: names are whole, a long press opens the menu.
+An avatar's letter stays whole with large text.
