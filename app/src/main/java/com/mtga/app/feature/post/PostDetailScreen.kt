@@ -448,11 +448,34 @@ private fun PostBody(
                     )
                     // The full date where Frontr keeps its time, after the handle and a comma; it wraps rather than
                     // being cut, a full date being long at 200 %.
-                    Text(
-                        "@${post.authorHandle}" + fullDate(post.publishedAtMillis)?.let { ", $it" }.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    // The handle takes its own direction (point 81, as Frontr's PostBody and Yid's): its first strong
+                    // letter is the handle's, so it reads "@name" in a right-to-left layout too, never "name@". The comma
+                    // and the date are the app's own words and keep the layout's direction, so they are Texts apart: the
+                    // comma stays after the handle on the layout's end side, the date follows on the same line, or goes
+                    // whole under the handle when the line is full, as the counts row below flows; the space between
+                    // them only within a line, as SimpleFlowRow's horizontalArrangement.
+                    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+                    // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostBody
+                    // https://github.com/androidx/androidx/blob/androidx-main/compose/foundation/foundation-layout/samples/src/main/java/androidx/compose/foundation/layout/samples/FlowRowSample.kt#SimpleFlowRow
+                    // not ported: PostBody (this file has its own, only its handle then ", time" is taken), SimpleFlowRow
+                    // (its boxes, maxItemsInEachRow and the vertical spacing; only the FlowRow with its horizontal
+                    // spacing)
+                    // not ported: Ltr, Rtl, ContentOrLtr, ContentOrRtl, Unspecified, valueOf, isSpecified, takeOrElse
+                    // (the app needs Content only; Compose resolves the rest itself)
+                    val metaStyle = MaterialTheme.typography.bodyMedium
+                    val metaColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    val date = fullDate(post.publishedAtMillis)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row {
+                            Text(
+                                "@${post.authorHandle}",
+                                style = metaStyle.copy(textDirection = TextDirection.Content),
+                                color = metaColor
+                            )
+                            if (date != null) Text(",", style = metaStyle, color = metaColor)
+                        }
+                        if (date != null) Text(date, style = metaStyle, color = metaColor)
+                    }
                 }
             }
         }

@@ -194,10 +194,13 @@ internal fun ProfileHeader(
                             VerifiedIcon(verified, Modifier.padding(start = 4.dp, bottom = 4.dp), size = 20.dp)
                         }
                         // Handle.tsx ProfileHeaderHandle: numberOfLines={1}.
+                        // The handle takes its own direction (point 81, as Frontr's and Yid's ProfileHeader): its first
+                        // strong letter is the handle's, so it reads "@name" in a right-to-left layout too, never "name@".
+                        // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
                         if (name != null) {
                             Text(
                                 "@$handle",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
