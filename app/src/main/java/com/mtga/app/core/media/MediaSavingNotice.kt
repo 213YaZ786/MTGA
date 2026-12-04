@@ -213,7 +213,7 @@ class MediaSavingNotice(
             // line to the bottom of the shade, and a batch of a few seconds
             // is then never seen. Silence comes from setSilent, not from here.
             NotificationChannel(CHANNEL, "Saving media", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Progress while pictures and videos are saved for offline reading."
+                description = "Pictures and videos saved for offline reading"
                 setShowBadge(false)
             }
         )
