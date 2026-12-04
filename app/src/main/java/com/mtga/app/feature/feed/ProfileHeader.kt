@@ -63,6 +63,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
@@ -179,9 +180,12 @@ internal fun ProfileHeader(
                         // DisplayName.tsx: the name wraps, capped here at 2 lines.
                         // The mark sits outside the Text, as PostCard's NameRow, so it stays after the last visible word.
                         Row(verticalAlignment = Alignment.Bottom) {
+                            // The name and the bio come from the network: their first strong letter sets their
+                            // direction (point 80), the bio on the page's width so a short Arabic one sits on the right.
+                            // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
                             Text(
                                 name ?: "@$handle",
-                                style = MaterialTheme.typography.titleLarge,
+                                style = MaterialTheme.typography.titleLarge.copy(textDirection = TextDirection.Content),
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -209,7 +213,13 @@ internal fun ProfileHeader(
                             )
                         }
                     }
-                    feed?.bio?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    feed?.bio?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     val site = feed?.website
                     val place = feed?.location
                     val joined = feed?.joined

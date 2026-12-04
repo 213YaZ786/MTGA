@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -170,11 +171,16 @@ fun PostCard(
                 val tagColor = MaterialTheme.colorScheme.primary
                 // In Search the typed words are marked instead, as Frontr's PostCard draws its body with
                 // rememberMarkedText(body, marks) (MarkedText.kt).
+                // The text's first strong letter sets its direction (point 80), as a TextView's firstStrong does:
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
+                // Unspecified resolves to the layout's Ltr (TextStyle.kt resolveTextDirection). The whole width lets
+                // the paragraph's Start put a short Arabic line on the right, as a match_parent TextView does.
                 Text(
                     if (marks.isBlank()) remember(post.text, tagColor) { colourHashtags(post.text, tagColor) }
                     else rememberMarkedText(post.text, marks),
                     color = readPostTitleColor,
-                    style = MaterialTheme.typography.bodyLarge
+                    style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
 
@@ -269,9 +275,10 @@ private fun NameRow(post: Post, unread: Boolean, modifier: Modifier = Modifier) 
     // and this file's former NameRow: the name on the first line, @handle and time under it.
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // A name from the network takes its own direction (point 80, TextDirection.kt#Content as the body).
             Text(
                 post.authorName.ifBlank { "@${post.authorHandle}" },
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -555,11 +562,13 @@ internal fun QuoteBlock(
                 overflow = TextOverflow.Ellipsis
             )
             if (text.isNotBlank()) {
+                // The quoted text takes its own direction on the quote's width (point 80, TextDirection.kt#Content).
                 Text(
                     text,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     maxLines = 6,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
             // renderQuote: `if quote.media.len > 0: renderQuoteMedia`, after the text.
@@ -874,19 +883,22 @@ private fun LinkCardText(card: LinkCard, modifier: Modifier) {
         if (card.isArticle && card.imageUrl == null) {
             ArticleBadge(Modifier)
         }
+        // The page's title and text take their own direction on the card's width (point 80, TextDirection.kt#Content).
         Text(
             card.title,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.Content),
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
         )
         card.description?.takeIf { it.isNotBlank() }?.let {
             Text(
                 it,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Content),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     }
