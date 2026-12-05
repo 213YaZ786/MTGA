@@ -7,7 +7,6 @@ import androidx.compose.ui.graphics.Color
 import com.mtga.app.ui.glass.glassFloating
 import com.mtga.app.ui.glass.LocalGlassBackdrop
 import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.theme.zone
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -88,15 +88,27 @@ fun FloatingDock(
     // it slides from one tab to the next. Its shadow is a floating toolbar's,
     // glass or not: FloatingToolbarDefaults.ContainerExpandedElevation.
     // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingToolbar.kt#FloatingToolbarDefaults
-    // not ported: FloatingToolbarDefaults' other members (the dock keeps its own sizes, colours and motion)
+    // Glass off, the dock is Material's floating toolbar: its standard colours, shape and elevation (requests.md point
+    // 82, Frontr's point 75). Its container was the zone tint, the very tone of the cards under it, so the list seemed to
+    // run through the icons; the toolbar's own surfaceContainer sets it apart as Material does.
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/FloatingDock.kt#FloatingDock
+    // not ported: standardFloatingToolbarColors, vibrantFloatingToolbarColors (called from the library, not copied)
+    // not ported: exitAlwaysScrollBehavior, floatingToolbarVerticalNestedScroll, onAttach, onPostScroll, update,
+    // not ported: updateNode, updateThreshold, create, equals, hashCode, inspectableProperties (the scroll behaviour
+    // and its node: the dock follows the pager, never the scroll)
+    // not ported: horizontalEnterTransition, horizontalExitTransition, verticalEnterTransition, verticalExitTransition
+    // (the dock never hides)
+    // not ported: standardFloatingActionButton, vibrantFloatingActionButton (the dock has no FAB)
     val look = LocalGlass.current
     val backdrop = LocalGlassBackdrop.current
     val glass = look != null && backdrop != null
     val dockElevation = FloatingToolbarDefaults.ContainerExpandedElevation
+    val toolbarColors = FloatingToolbarDefaults.standardFloatingToolbarColors()
     Surface(
-        shape = CircleShape,
-        // Tinted like every zone, no border: Material's own container.
-        color = if (glass) Color.Transparent else MaterialTheme.colorScheme.zone,
+        shape = if (glass) CircleShape else FloatingToolbarDefaults.ContainerShape,
+        // No border: in glass the blur is the container, else the toolbar's opaque one.
+        color = if (glass) Color.Transparent else toolbarColors.toolbarContainerColor,
+        contentColor = if (glass) LocalContentColor.current else toolbarColors.toolbarContentColor,
         shadowElevation = if (glass) 0.dp else dockElevation,
         modifier = if (glass) modifier.glassFloating(backdrop!!, CircleShape, look!!, shadowElevation = dockElevation) else modifier
     ) {

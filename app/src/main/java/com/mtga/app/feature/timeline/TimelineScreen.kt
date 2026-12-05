@@ -22,6 +22,8 @@ import com.mtga.app.ui.glass.glassSource
 import com.mtga.app.ui.glass.LocalGlassBackdrop
 import com.mtga.app.ui.glass.LocalGlass
 import com.mtga.app.ui.component.BannerAction
+import com.mtga.app.ui.component.CapsuleMenuOffset
+import com.mtga.app.ui.component.PageGutter
 import com.mtga.app.ui.component.CheckableDropdownMenuItem
 import com.mtga.app.ui.component.DropdownMenuGroup
 import com.mtga.app.ui.component.FailureDialog
@@ -56,8 +58,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -254,30 +261,37 @@ fun TimelineScreen(
     // not ported: NavigationDrawerItem (GlassMenu's SelectableDropdownMenuItem carries its badge slot as count)
     // not ported: TimelineScreen (the screen is this file; only the menu is rebuilt here)
     val followed by koinInject<AccountStore>().accounts.collectAsState()
-    val feedMenu: @Composable () -> Unit = {
-        GlassMenu(expanded = feedsOpen, onDismissRequest = { feedsOpen = false }) {
-            // No Clear row: a feed is chosen, not cleared.
-            val groups = if (special == null) 3 else 2
-            DropdownMenuGroup(index = 0, count = groups) {
-                SelectableDropdownMenuItem(selected = state.folder == null, onClick = { showFeed(null) }, text = "All", count = followed.size)
-                state.folders.forEach { name ->
-                    SelectableDropdownMenuItem(
-                        selected = state.folder == name,
-                        onClick = { showFeed(name) },
-                        text = name,
-                        count = followed.count { it.folder == name }
-                    )
-                }
-            }
-            DropdownMenuGroup(index = 1, count = groups) {
-                listOf(LIKED, ARCHIVED).forEach { name ->
-                    SelectableDropdownMenuItem(selected = state.folder == name, onClick = { showFeed(name) }, text = name)
-                }
-            }
-            if (special == null) {
-                HideReadGroup(checked = hideRead, onCheckedChange = { viewModel.setHideRead(feedKey, it) })
+    // The capsule's menu opens 8 dp under the capsule, not on its edge: contentOffset = CapsuleMenuOffset, as Frontr's
+    // feedMenu passes it (requests.md point 82).
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/timeline/TimelineScreen.kt#TimelineScreen
+    // not ported: Frontr's banner without feedPill and LocalBannerProbe (MTGA keeps FeedBanner's pill while nobody is
+    // followed, so that pill's menu keeps GlassMenu's own 8 dp under the pill: the groups are shared, the offset is not)
+    // not ported: alert, showFeed, feedSwitch, banner (MTGA's own above and below, unchanged)
+    val feedMenuGroups: @Composable ColumnScope.() -> Unit = {
+        // No Clear row: a feed is chosen, not cleared.
+        val groups = if (special == null) 3 else 2
+        DropdownMenuGroup(index = 0, count = groups) {
+            SelectableDropdownMenuItem(selected = state.folder == null, onClick = { showFeed(null) }, text = "All", count = followed.size)
+            state.folders.forEach { name ->
+                SelectableDropdownMenuItem(
+                    selected = state.folder == name,
+                    onClick = { showFeed(name) },
+                    text = name,
+                    count = followed.count { it.folder == name }
+                )
             }
         }
+        DropdownMenuGroup(index = 1, count = groups) {
+            listOf(LIKED, ARCHIVED).forEach { name ->
+                SelectableDropdownMenuItem(selected = state.folder == name, onClick = { showFeed(name) }, text = name)
+            }
+        }
+        if (special == null) {
+            HideReadGroup(checked = hideRead, onCheckedChange = { viewModel.setHideRead(feedKey, it) })
+        }
+    }
+    val feedMenu: @Composable () -> Unit = {
+        GlassMenu(expanded = feedsOpen, onDismissRequest = { feedsOpen = false }, content = feedMenuGroups)
     }
     val feedPill: @Composable (String) -> Unit = { shownLabel ->
         // The screen keeps its heading for TalkBack: this wrapper is a heading named "Home", and the pill inside it
@@ -307,7 +321,7 @@ fun TimelineScreen(
                     expanded = feedsOpen,
                     onClick = { feedsOpen = true }
                 )
-                feedMenu()
+                GlassMenu(expanded = feedsOpen, onDismissRequest = { feedsOpen = false }, contentOffset = CapsuleMenuOffset, content = feedMenuGroups)
             }
         }
     }
@@ -334,7 +348,7 @@ fun TimelineScreen(
         if (state.followedCount > 0) {
             // One glass capsule, nothing under it: the folder switch, "Search", the alert on a failure only.
             // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/SearchBar.kt#AppBarWithSearch
-            Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Box(Modifier.padding(horizontal = PageGutter, vertical = 8.dp)) {
                 AppBarWithSearch(
                     inputField = { SearchCapsuleHint(MtgaIcons.Search, listOf("Search"), onOpenSearch) },
                     navigationIcon = feedSwitch,
@@ -547,7 +561,11 @@ fun TimelineScreen(
                     }
 
                     item(key = "footer") {
-                        TimelineFooter(state = state, onLoadMore = { viewModel.loadMore(manual = true) })
+                        TimelineFooter(
+                            state = state,
+                            onLoadMore = { viewModel.loadMore(manual = true) },
+                            modifier = Modifier.animateItem()
+                        )
                     }
                 }
                 }
@@ -589,44 +607,63 @@ fun TimelineScreen(
     }
 }
 
+private enum class FooterKind { Loading, Failed, More, End }
+
+// The footer's states (mark, failure, button, text) cross through nothing (no Crossfade: it makes the height jump):
+// animateContentSize is the one animator of the height, so AnimatedContent's own size change snaps. The footer is an
+// item of the list: LazyItemScope.animateItem places it (requests.md point 82, Frontr's point 70).
+// https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/timeline/TimelineScreen.kt#TimelineFooter
+// https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation/samples/src/main/java/androidx/compose/animation/samples/AnimatedContentSamples.kt#SimpleAnimatedContentSample
+// not ported: simpleAnimatedContentSample (the sample's function; its AnimatedContent is used here, inline)
+// not ported: foo, bar, baz (the sample's own demo functions)
+// The fades read the theme's expressive effects springs (Suite U19).
+// https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
+// not ported: expressive, standard (the theme builds its scheme; the footer reads it through MaterialTheme.motionScheme)
 @Composable
-private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit) {
+private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit, modifier: Modifier = Modifier) {
+    val motionScheme = MaterialTheme.motionScheme
+    val kind = when {
+        state.loadingMore -> FooterKind.Loading
+        state.pagingFailed -> FooterKind.Failed
+        state.canLoadMore -> FooterKind.More
+        else -> FooterKind.End
+    }
     // The end of a list says nothing and takes no room; the three other states share one height (a mark, a failure with
     // its button, the button), so the list does not jump between them.
     Box(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().animateContentSize(),
         contentAlignment = Alignment.Center
     ) {
-        // Crossfade between the footer's states (mark, button, failure) instead of swapping them at once.
-        val kind = when {
-            state.loadingMore -> 0
-            state.pagingFailed -> 1
-            state.canLoadMore -> 2
-            else -> 3
-        }
-        Crossfade(targetState = kind, label = "timelineFooter") { shown ->
-        when (shown) {
-            3 -> Spacer(Modifier.height(0.dp))
-            else -> Box(Modifier.fillMaxWidth().heightIn(min = FOOTER_HEIGHT).padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
-                when (shown) {
-                    0 -> LoadingMark(size = 28.dp)
-                    1 -> Column(
-                        Modifier.padding(horizontal = 24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            "Older posts did not load",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        BoldButton(onClick = onLoadMore) { Text("Try again") }
+        AnimatedContent(
+            targetState = kind,
+            transitionSpec = {
+                (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
+                    .using(SizeTransform(clip = false) { _, _ -> snap() })
+            },
+            label = "timelineFooter"
+        ) { shown ->
+            when (shown) {
+                FooterKind.End -> Spacer(Modifier.height(0.dp))
+                else -> Box(Modifier.fillMaxWidth().heightIn(min = FOOTER_HEIGHT).padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                    when (shown) {
+                        FooterKind.Loading -> LoadingMark(size = 28.dp)
+                        FooterKind.Failed -> Column(
+                            Modifier.padding(horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                "Older posts did not load",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                            )
+                            BoldButton(onClick = onLoadMore) { Text("Try again") }
+                        }
+                        else -> BoldButton(onClick = onLoadMore) { Text("Load older posts") }
                     }
-                    else -> BoldButton(onClick = onLoadMore) { Text("Load older posts") }
                 }
             }
-        }
         }
     }
 }

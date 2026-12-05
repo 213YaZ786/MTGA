@@ -21,7 +21,13 @@ import coil3.compose.AsyncImage
 import com.mtga.app.ui.component.rememberMediaPolicy
 import java.util.Locale
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
@@ -267,10 +273,18 @@ fun FeedScreen(
             // No Replies and Media tabs since 2.9.10. Both were read from
             // Nitter alone, which barely answers any more, so they showed an
             // error nearly every time. LinkedOut dropped its own earlier.
+            // The failure as the empty state is drawn: with no post under it, in the middle of the room under the header
+            // (EmptyZone's fillParentMaxHeight below), in the page's one gutter; above posts, a block under the header
+            // (requests.md point 82, Frontr's point 67).
+            // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
+            // not ported: FeedScreen (the screen is this file's own; the error row, the post row's profile tap and the
+            // footer are taken), SensitiveCommunity, requestPinShortcut, communityIcon (Reddit's communities and home
+            // shortcuts, which X's profiles do not have here)
             state.error?.let {
                 item(key = "error") {
                     ErrorPanel(
-                        modifier = Modifier.padding(horizontal = readable).padding(16.dp),
+                        modifier = (if (shown.isEmpty()) Modifier.fillParentMaxHeight(0.5f) else Modifier)
+                            .padding(horizontal = readable).animateItem(),
                         error = it,
                         onRetry = viewModel::refresh
                     )
@@ -307,7 +321,9 @@ fun FeedScreen(
                     post = post,
                     read = marksReady && post.id in readIds,
                     onClick = { onOpenPost(post) },
-                    onOpenProfile = onOpenProfile,
+                    // The profile's own posts do not open it again: their header opens the post (requests.md point 82,
+                    // Frontr's point 32); a repost keeps its author's profile.
+                    onOpenProfile = onOpenProfile.takeIf { opensAnotherProfile(post, handle) },
                     onOpenLink = { uriHandler.openUri(it) },
                     onDownload = { downloader.download(it, post.authorHandle, post) },
                     showStats = settings.showCounts,
@@ -317,24 +333,42 @@ fun FeedScreen(
             }
 
             item(key = "footer") {
+                // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation/samples/src/main/java/androidx/compose/animation/samples/AnimatedContentSamples.kt#SimpleAnimatedContentSample
+                // The footer's states (mark, button, text) cross through nothing (no Crossfade: it makes the height jump):
+                // animateContentSize is the one animator of the height, so AnimatedContent's own size change snaps
+                // (requests.md point 82, Frontr's point 70).
+                // not ported: FeedScreen (the screen is this file's own, only the footer is taken)
+                // not ported: simpleAnimatedContentSample (the sample's function; its AnimatedContent is used here, inline)
+                // not ported: foo, bar, baz (the sample's own demo functions)
+                // The fades read the theme's expressive effects springs (Suite U19).
+                // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
+                // not ported: expressive, standard (the theme builds its scheme; the footer reads it through MaterialTheme.motionScheme)
+                val motionScheme = MaterialTheme.motionScheme
+                val footer = when {
+                    loadingMore -> FeedFooter.Loading
+                    canMore -> if (pagingFailed) FeedFooter.Retry else FeedFooter.More
+                    else -> FeedFooter.End
+                }
                 Box(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = readable).padding(24.dp),
+                    modifier = Modifier.animateItem().fillMaxWidth().padding(horizontal = readable).animateContentSize().padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    // Crossfade between the footer's states (mark, button, text), as Home's footer.
-                    val kind = when {
-                        loadingMore -> 0
-                        canMore -> if (pagingFailed) 1 else 2
-                        else -> 3
-                    }
-                    Crossfade(targetState = kind, label = "feedFooter") { shown ->
+                    AnimatedContent(
+                        targetState = footer,
+                        transitionSpec = {
+                            (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
+                                .using(SizeTransform(clip = false) { _, _ -> snap() })
+                        },
+                        label = "feedFooter"
+                    ) { shown ->
                         when (shown) {
-                            0 -> LoadingMark(size = 28.dp)
-                            1, 2 -> BoldButton(onClick = { viewModel.loadMore(manual = true) }) {
-                                Text(if (shown == 1) "Try again" else "Load older posts")
+                            FeedFooter.Loading -> LoadingMark(size = 28.dp)
+                            FeedFooter.Retry, FeedFooter.More -> BoldButton(onClick = { viewModel.loadMore(manual = true) }) {
+                                Text(if (shown == FeedFooter.Retry) "Try again" else "Load older posts")
                             }
                             // The end of a list says nothing (requests.md point 62).
-                            else -> Spacer(Modifier.height(0.dp))
+                            FeedFooter.End -> Spacer(Modifier.height(0.dp))
                         }
                     }
                 }
@@ -358,4 +392,15 @@ fun FeedScreen(
         }
     }
 }
+
+// The takeIf of Frontr's post row on a profile: a post of the [handle] shown does not open the same profile again (case
+// blind, as X's handles are); a repost keeps its author's profile. Named so its rule is tested (FeedOwnPostTest).
+// https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
+// not ported: FeedScreen (the screen is this file's own; only the post row's takeIf is named here)
+// not ported: onOpenUser (X's post header has one name, the author's)
+internal fun opensAnotherProfile(post: Post, handle: String): Boolean = !post.authorHandle.equals(handle, ignoreCase = true)
+
+// The footer's states, as Frontr's FeedScreen footer (its FeedFooter enum, local to that file).
+// https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedFooter
+private enum class FeedFooter { Loading, Retry, More, End }
 

@@ -38,7 +38,10 @@ import com.mtga.app.data.repository.hasMedia
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,9 +102,18 @@ fun PostCard(
     onOpenProfile: ((String) -> Unit)? = null,
     /** The words typed in Search, marked in the text; empty marks nothing (Frontr's PostCard `marks`). */
     marks: String = "",
+    /** In a feed a text longer than [MAX_POST_LINES] is cut there with Show more; the post's own page passes false. */
+    limitLines: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val compact = LocalDisplayPrefs.current.compact
+    // A long text opened by Show more, kept per post for as long as the screen lives, and shared with the long press's
+    // copy: Magisk's `var expanded by rememberSaveable(item.module.base.name)` (ModuleScreen.kt#ModuleItem), as Frontr's
+    // PostCard keeps it (requests.md point 82).
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#PostCard
+    // not ported: override and its ContentHider (X's spoilers do not exist; MTGA's ContentHider waits for the mark),
+    // onOpenUser (X's post header has one name), Reddit's title (an X post has none)
+    var expanded by rememberSaveable(post.id) { mutableStateOf(false) }
     // X's mark, the post's own or the one read since (SensitiveChecks): a post read sensitive draws nothing at all.
     val mark = post.sensitive ?: rememberKnownMark(post.id)
     if (mark == true) return
@@ -165,7 +177,7 @@ fun PostCard(
             // the name line, the media and the counts keep their colours. An X post has no title: its text is the body.
             // not ported: setItemViewBackgroundColor (the card's ground stays the zone's), mDisplaySubredditName's icon
             // load through Glide (the card's Avatar draws the author's picture already), getItem and currentPosition (a
-            // list row); Frontr's title, spoiler hider, Show more and onOpenUser (X's posts have none of them here).
+            // list row); Frontr's title, spoiler hider and onOpenUser (X's posts have none of them here).
             val readPostTitleColor = if (read) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
             // The content takes the whole width of the card, under the header.
             if (post.text.isNotBlank()) {
@@ -177,13 +189,46 @@ fun PostCard(
                 // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-text/src/commonMain/kotlin/androidx/compose/ui/text/style/TextDirection.kt#Content
                 // Unspecified resolves to the layout's Ltr (TextStyle.kt resolveTextDirection). The whole width lets
                 // the paragraph's Start put a short Arabic line on the right, as a match_parent TextView does.
-                Text(
-                    if (marks.isBlank()) remember(post.text, tagColor) { colourHashtags(post.text, tagColor) }
-                    else rememberMarkedText(post.text, marks),
-                    color = readPostTitleColor,
-                    style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                // A long text folded (requests.md point 82; a note tweet comes whole through NoteTweetText.kt, so an X
+                // post can run far past a screen), as Magisk's module card folds its description (GPL-3.0, this part
+                // stays under it): `maxLines = if (expanded) Int.MAX_VALUE else 3` in a box of animateContentSize, a tap
+                // toggling `expanded = !expanded`.
+                // https://github.com/topjohnwu/Magisk/blob/70d233cae2f0/app/apk/src/main/java/com/topjohnwu/magisk/ui/module/ModuleScreen.kt#L286-L365
+                // The limit is Bluesky's feed's (MAX_POST_LINES, 25 lines), the spring the theme's motion scheme.
+                // The action shows only once the text overflows, as Thunderbird's BannerInlineItem shows its Learn
+                // more from onSupportingTextOverflow (Apache-2.0); open, Show less folds it back.
+                // https://github.com/thunderbird/thunderbird-android/blob/main/feature/notification/api/src/androidMain/kotlin/net/thunderbird/feature/notification/api/ui/BannerInlineNotificationListHost.kt#BannerInlineItem
+                // not ported: BannerInlineItem (its overflow flag and its conditional action are taken here, inline)
+                // not ported: Thunderbird's banner actions and test tags; Magisk's Card, its Switch, infoAlpha,
+                // strikeThrough, the notice and the version line (ModuleItem's own rows)
+                var lineCount by remember(post.text) { mutableIntStateOf(0) }
+                var hasSupportingTextOverflowed by remember(post.text) { mutableStateOf(false) }
+                val showMore = limitLines && showsMoreAction(expanded, lineCount, hasSupportingTextOverflowed)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        if (marks.isBlank()) remember(post.text, tagColor) { colourHashtags(post.text, tagColor) }
+                        else rememberMarkedText(post.text, marks),
+                        color = readPostTitleColor,
+                        style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                        overflow = TextOverflow.Clip,
+                        maxLines = if (expanded || !limitLines) Int.MAX_VALUE else MAX_POST_LINES,
+                        onTextLayout = {
+                            lineCount = it.lineCount
+                            hasSupportingTextOverflowed = it.hasVisualOverflow
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (showMore) {
+                        QuietButton(onClick = { if (!copy) expanded = !expanded }) {
+                            Text(if (expanded) "Show less" else "Show more")
+                        }
+                    }
+                }
             }
 
             ContentHider(markUi, testID = if (copy) null else "mark-${post.id}") {
@@ -236,12 +281,21 @@ internal fun Avatar(
     sharedKey: String? = null
 ) {
     val shape = if (LocalDisplayPrefs.current.squareAvatars) RoundedCornerShape(size * 0.22f) else CircleShape
+    // Ported from https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ListTokens.kt#ItemLeadingAvatarColor
+    // through https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#Avatar
+    // A letter disc takes Material's avatar roles (ItemLeadingAvatarColor primaryContainer, ItemLeadingAvatarLabelColor
+    // onPrimaryContainer), so it stands out on a card where a neutral disc was lost (requests.md point 82, Frontr's 73).
+    // Under a picture the disc stays neutral, so a transparent icon is not tinted by the accent.
+    // not ported: ItemLeadingAvatarLabelFont (the letter keeps titleMedium sized from the tile, see below),
+    // ItemLeadingAvatarShape (the shape follows the square avatars setting), ItemLeadingAvatarSize (callers give theirs).
+    val itemLeadingAvatarColor = if (url != null) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.primaryContainer
+    val itemLeadingAvatarLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
     Box(
         modifier = Modifier
             .size(size)
             .let { if (sharedKey != null) it.sharedPostElement("avatar-$sharedKey") else it }
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(itemLeadingAvatarColor),
         contentAlignment = Alignment.Center
     ) {
         if (url != null) {
@@ -258,14 +312,13 @@ internal fun Avatar(
             // https://android.googlesource.com/platform/packages/apps/Contacts/+/refs/heads/main/src/com/android/contacts/lettertiles/LetterTileDrawable.java#draw
             // so at 200 % text the letter stays inside its circle. Here the dp are given back as sp by dividing by the
             // font scale. not ported: drawLetterTile's centring on the glyph's exact bounds (sRect.exactCenterY), the
-            // line box centres the letter; avatarLetter (Reddit's "r/" and "u/" prefixes, X names have none);
-            // itemLeadingAvatarColor and itemLeadingAvatarLabelColor (Frontr's colour roles, outside this point).
+            // line box centres the letter; avatarLetter (Reddit's "r/" and "u/" prefixes, X names have none).
             val letter = (size.value * 0.67f / LocalDensity.current.fontScale).sp
             val mLetter = name.take(1).uppercase()
             Text(
                 mLetter,
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = letter, lineHeight = letter),
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = itemLeadingAvatarLabelColor
             )
         }
     }
@@ -932,7 +985,10 @@ internal fun LinkCardBlock(card: LinkCard, onClick: () -> Unit) {
 @Composable
 private fun LinkCardText(card: LinkCard, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        card.destination?.let {
+        // A link to a site's home has the host for its title too: the host is then said once, as the title (requests.md
+        // point 82), as Frontr's LinkCardText.
+        // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#LinkCardText
+        card.destination?.takeIf { it != card.title }?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.labelSmall,
@@ -1197,6 +1253,27 @@ internal fun relativeTime(millis: Long): String {
         else -> "${days / 7}w"
     }
 }
+
+/** Bluesky's MAX_POST_LINES: a feed's card shows at most this many lines of a post's text before Show more. */
+// https://github.com/bluesky-social/social-app/blob/main/src/lib/constants.ts#MAX_POST_LINES
+// through https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#MAX_POST_LINES
+// not ported: FEEDBACK_FORM_URL, GIF_KLIPY_FEATURED, GIF_KLIPY_SEARCH (Bluesky's own services)
+// not ported: IS_PROD_SERVICE, IS_TEST_USER (Bluesky's own accounts)
+// not ported: LINK_FAVICON_PROXY, LINK_META_PROXY (Bluesky's own proxies)
+// not ported: PROD_DEFAULT_FEED, STAGING_DEFAULT_FEED (Bluesky's own feeds)
+const val MAX_POST_LINES = 25
+
+/**
+ * Whether a card's text carries its action: folded ([expanded] false, Magisk's flag, GPL-3.0) only when the text
+ * overflows its [MAX_POST_LINES], as Thunderbird's BannerInlineItem shows Learn more only once
+ * hasSupportingTextOverflowed (Show more); opened, while the whole text is longer than the limit (Show less).
+ * https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#showsMoreAction
+ * https://github.com/topjohnwu/Magisk/blob/70d233cae2f0/app/apk/src/main/java/com/topjohnwu/magisk/ui/module/ModuleScreen.kt#L286-L365
+ * https://github.com/thunderbird/thunderbird-android/blob/main/feature/notification/api/src/androidMain/kotlin/net/thunderbird/feature/notification/api/ui/BannerInlineNotificationListHost.kt#BannerInlineItem
+ * not ported: BannerInlineItem (its banner, actions and test tags; only its overflow test is taken)
+ */
+internal fun showsMoreAction(expanded: Boolean, lineCount: Int, hasSupportingTextOverflowed: Boolean): Boolean =
+    if (expanded) lineCount > MAX_POST_LINES else hasSupportingTextOverflowed
 
 // Squawker (MIT), TweetMedia: largestAspectRatio is the media's sizes.large.w over
 // sizes.large.h, the largest of them (reduce(math.max)), `?? 1` for a missing side. Only

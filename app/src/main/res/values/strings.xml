@@ -65,6 +65,14 @@
         <item quantity="one">Search %d account</item>
         <item quantity="other">Search %d accounts</item>
     </plurals>
+    <plurals name="folders_count">
+        <item quantity="one">%1$s folder</item>
+        <item quantity="other">%1$s folders</item>
+    </plurals>
+    <plurals name="followed_new_accounts">
+        <item quantity="one">Followed %1$s new account</item>
+        <item quantity="other">Followed %1$s new accounts</item>
+    </plurals>
     <plurals name="wiki_servers_now">
         <item quantity="one">From the Nitter wiki, updated just now, %d server</item>
         <item quantity="other">From the Nitter wiki, updated just now, %d servers</item>

@@ -30,8 +30,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * A post's own page as PostDetailScreen draws it (requests.md point 72): the real PostPage over fixed data, with no top
- * capsule, the post straight on the page, its counts and three round actions in one row, the heading "N replies" once,
- * then the replies. Four states, each on a phone and a tablet by day and by night, then at 200 % text and on a 360 dp
+ * capsule, the post straight on the page, its counts (the replies' among them, no heading over the replies since point
+ * 82) and three round actions in one row, then the replies. Four states, each on a phone and a tablet by day and by night, then at 200 % text and on a 360 dp
  * phone: post_page_short (a short post and two replies), post_page_thread (what it answers, the author's thread, a long
  * text and three chains), post_page_none ("No replies yet"), post_page_loading, and post_page_scrolled (point 76: a
  * long thread swiped up under a 48 dp status bar). Koin is started with the app's module, since the page asks for the

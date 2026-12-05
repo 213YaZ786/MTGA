@@ -1,6 +1,7 @@
 package com.mtga.app.feature.settings
 
 import com.mtga.app.core.update.UpdateMode
+import com.mtga.app.R
 import android.content.Context
 import android.net.Uri
 import java.io.ByteArrayOutputStream
@@ -97,15 +98,17 @@ class SettingsViewModel(
                 return@launch
             }
             val entries = SubscriptionCodec.import(text)
+            // One account or one folder said in the singular (requests.md point 82, Frontr's point 33).
+            // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/settings/SettingsViewModel.kt#importAccounts
             _message.value = if (entries.isEmpty()) {
                 "No accounts found in that file"
             } else {
                 val added = accounts.addAll(entries)
                 val already = entries.size - added
                 val folders = entries.mapNotNull { it.folder }.distinct().size
-                "Followed $added new accounts" +
+                context.resources.getQuantityString(R.plurals.followed_new_accounts, added, added.toString()) +
                     (if (already > 0) ", $already already followed" else "") +
-                    (if (folders > 0) ", in $folders folders" else "")
+                    (if (folders > 0) ", in ${context.resources.getQuantityString(R.plurals.folders_count, folders, folders.toString())}" else "")
             }
         }
     }

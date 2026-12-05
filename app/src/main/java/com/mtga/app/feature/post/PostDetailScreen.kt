@@ -266,6 +266,9 @@ internal fun ConversationView(
             onDownload = { downloader.download(it, item.authorHandle, item) },
             showStats = settings.showCounts,
             onOpenMedia = { index -> viewing = item to index },
+            // The post's own page always shows the whole text (requests.md point 82), as Frontr's ReplyCard.
+            // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#ReplyCard
+            limitLines = false,
             modifier = modifier
         )
     }
@@ -364,12 +367,8 @@ internal fun ConversationView(
                         )
                     }
                 } else {
-                    // The heading once: X's own count when the counts are shown and it is known, else the replies here.
-                    val loaded = chains.sumOf { it.size }
-                    val count = post.stats?.replies?.takeIf { settings.showCounts && it >= loaded } ?: loaded
-                    item(key = "replieslabel") {
-                        SectionLabel(pluralStringResource(R.plurals.post_replies, count, compactCount(count)))
-                    }
+                    // No "N replies" heading: the count is said once, in the post's row of counts (requests.md point 82,
+                    // Frontr's point 59).
                     chains.forEachIndexed { chainIndex, chain ->
                         chain.forEachIndexed { index, reply ->
                             item(key = "r$chainIndex-${reply.id}") {
@@ -530,8 +529,8 @@ private fun PostBody(
             SelectionContainer { NoteBlock(note, text = noteText) }
         }
 
-        // One row (point 72): the feed card's StatsRow, called as it is, without the replies, whose count heads the
-        // replies under it. As Frontr's PostDetailScreen PostBody row over
+        // One row (point 72): the feed card's StatsRow, called as it is, the replies' count with the others (point 82: no
+        // heading over the replies says it again). As Frontr's PostDetailScreen PostBody row over
         // https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/ui/component/PostCard.kt#StatsRow
         // not ported: StatsRow (MTGA's own lives in ui/component/PostCard.kt and is called here as it is)
         // The counts on the start side, three round actions on the end side; when the line is full the actions drop under
@@ -543,7 +542,7 @@ private fun PostBody(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             itemVerticalAlignment = Alignment.CenterVertically
         ) {
-            post.stats?.takeIf { showCounts }?.copy(replies = null)?.let { StatsRow(it) }
+            post.stats?.takeIf { showCounts }?.let { StatsRow(it) }
             Row(
                 Modifier.weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),

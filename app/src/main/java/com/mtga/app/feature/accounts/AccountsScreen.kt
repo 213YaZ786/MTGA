@@ -26,6 +26,7 @@ import com.mtga.app.ui.component.BoldIconButton
 import com.mtga.app.ui.component.FolderSwitch
 import com.mtga.app.ui.component.SearchCapsuleField
 import com.mtga.app.ui.component.GlassMenu
+import com.mtga.app.ui.component.CapsuleMenuOffset
 import com.mtga.app.ui.component.LocalBannerProbe
 import com.mtga.app.ui.component.MenuPill
 import com.mtga.app.ui.component.SelectableDropdownMenuItem
@@ -251,6 +252,9 @@ fun AccountsScreen(
                 // is in the field's words and in the menu's rows).
                 // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/SearchBar.kt#AppBarWithSearch
                 // not ported: AppBarWithSearch (the app's AppBarWithSearch in ui/component/FeedBanner.kt is its port, used as it is)
+                // The folder menu opens 8 dp under the capsule, not on its edge: contentOffset = CapsuleMenuOffset, as
+                // Frontr's AccountsScreen passes it (requests.md point 82).
+                // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/accounts/AccountsScreen.kt#AccountsScreen
                 Box(Modifier.fullBleed(PageGutter).padding(horizontal = PageGutter, vertical = 8.dp)) {
                     AppBarWithSearch(
                         inputField = {
@@ -279,7 +283,11 @@ fun AccountsScreen(
                                             expanded = foldersOpen,
                                             onClick = { foldersOpen = true }
                                         )
-                                        GlassMenu(expanded = foldersOpen, onDismissRequest = { foldersOpen = false }) {
+                                        GlassMenu(
+                                            expanded = foldersOpen,
+                                            onDismissRequest = { foldersOpen = false },
+                                            contentOffset = CapsuleMenuOffset
+                                        ) {
                                             DropdownMenuGroup(index = 0, count = 2) {
                                                 SelectableDropdownMenuItem(
                                                     selected = folder == null,
