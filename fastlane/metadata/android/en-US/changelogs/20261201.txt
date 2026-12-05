@@ -1,0 +1,11 @@
+New
+A long post folds after 25 lines, with Show more.
+
+Fixes
+The feed and folder menus open under the search bar, not on it.
+Letter avatars in the accent colour.
+A link card names its site once.
+The list's end changes without a jump.
+The post page counts replies once, in its row.
+A profile's own posts no longer reopen it.
+The import message counts in singular or plural.
