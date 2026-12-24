@@ -1,0 +1,10 @@
+New
+Smoother animations and a soft fade under page titles.
+The screen stays on during a video.
+Unplugging headphones pauses it.
+Settings brings the section you open into view.
+
+Fixes
+No text stays black at night.
+A video with sound pauses your music, a muted one leaves it playing.
+The double tap's 10 s shows on the side you tap, clear of the buttons.

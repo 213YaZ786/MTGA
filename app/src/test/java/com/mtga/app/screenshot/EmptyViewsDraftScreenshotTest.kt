@@ -226,6 +226,7 @@ class EmptyViewsDraftScreenshotTest : ScreenshotBase() {
                 value = "",
                 onValueChange = {},
                 placeholder = "Handle or link",
+                onCard = false,
                 leadingIcon = { Icon(MtgaIcons.Search, contentDescription = null) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth()
@@ -246,6 +247,7 @@ class EmptyViewsDraftScreenshotTest : ScreenshotBase() {
                     value = typed,
                     onValueChange = {},
                     placeholder = placeholder,
+                    onCard = false,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search)
                 )
                 if (line != null) {

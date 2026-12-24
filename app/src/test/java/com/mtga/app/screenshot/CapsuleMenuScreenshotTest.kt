@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
+import com.mtga.app.MtgaSurface
+import com.mtga.app.data.settings.Settings
+import com.mtga.app.data.settings.ThemeMode
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,11 +42,7 @@ import com.mtga.app.ui.component.PageGutter
 import com.mtga.app.ui.component.SearchCapsuleField
 import com.mtga.app.ui.component.SearchCapsuleHint
 import com.mtga.app.ui.component.SelectableDropdownMenuItem
-import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.glass.glassGround
-import com.mtga.app.ui.glass.rememberGlassLook
 import com.mtga.app.ui.icon.MtgaIcons
-import com.mtga.app.ui.theme.MtgaTheme
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
@@ -224,14 +222,9 @@ class CapsuleMenuScreenshotTest : ScreenshotBase() {
                 RuntimeEnvironment.setFontScale(fontScale)
                 compose.activity.setContent {
                     CompositionLocalProvider(LocalInspectionMode provides true) {
-                        MtgaTheme(darkTheme = false, dynamicColor = false) {
-                            val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                            CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                                key(edge) {
-                                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                                        ReadableScroll { body() }
-                                    }
-                                }
+                        MtgaSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                            key(edge) {
+                                ReadableScroll { body() }
                             }
                         }
                     }

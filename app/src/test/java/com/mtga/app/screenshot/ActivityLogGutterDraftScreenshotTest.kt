@@ -124,6 +124,7 @@ class ActivityLogGutterDraftScreenshotTest : ScreenshotBase() {
                 value = "",
                 onValueChange = {},
                 placeholder = "Search 1,204 saved posts",
+                onCard = false,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = LocalReadableInset.current + gutter)
             )

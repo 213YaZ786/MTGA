@@ -53,6 +53,11 @@ import androidx.compose.ui.unit.dp
  * centred on the screen). A pair too long for the line drops the subtitle under the centre instead of cutting it.
  * https://github.com/bluesky-social/social-app/blob/main/src/view/com/home/HomeHeaderLayoutMobile.tsx#HomeHeaderLayoutMobile
  * https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/java/com/linkedout/app/ui/component/ScreenBanner.kt#ScreenBanner
+ * Left-handed ([LocalLeftHanded]) the trailing slot is laid first and the leading one last, as FlorisBoard's ImeUi lays
+ * its panel before or after the keyboard by OneHandedMode; the centre stays centred, the text's direction untouched.
+ * https://github.com/florisboard/florisboard/blob/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+ * not ported: ImeUi's keyboard, IME window and OneHandedPanel's sizes (only its rule: an element laid before or after
+ * the others of its row by OneHandedMode START or END)
  * not ported: HomeHeaderLayoutMobile (React Native's file; FeedBanner is its row in Compose, the centre open to a composable)
  * not ported: ScreenBanner (the title row stays in its own file; FeedBanner is the same row with a free centre)
  * not ported: BannerAction (used as it is), the title's two lines with TextAutoSize (one line, ellipsis), BannerGap and
@@ -66,6 +71,9 @@ fun FeedBanner(
     leading: @Composable (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
+    val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+    val startSlot = if (oneHandedMode == OneHandedMode.START) trailing else leading
+    val endSlot = if (oneHandedMode == OneHandedMode.START) leading else trailing
     Row(
         modifier
             .fillMaxWidth()
@@ -74,7 +82,7 @@ fun FeedBanner(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Both action slots keep their room, so the pair stays centred.
-        Box(Modifier.size(BannerActionSize), contentAlignment = Alignment.Center) { leading?.invoke() }
+        Box(Modifier.size(BannerActionSize), contentAlignment = Alignment.Center) { startSlot?.invoke() }
         Layout(
             content = {
                 centre()
@@ -113,7 +121,7 @@ fun FeedBanner(
                 }
             }
         }
-        Box(Modifier.size(BannerActionSize), contentAlignment = Alignment.Center) { trailing?.invoke() }
+        Box(Modifier.size(BannerActionSize), contentAlignment = Alignment.Center) { endSlot?.invoke() }
     }
 }
 
@@ -127,6 +135,11 @@ fun FeedBanner(
  *
  * The pair is measured as candidates (SubcomposeLayout), as FeedBannerDraft in the draft of point 22.
  * https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/ui/component/FeedBanner.kt#FeedBanner
+ * Left-handed ([LocalLeftHanded]) the trailing slot is laid first and the leading one last, as FlorisBoard's ImeUi lays
+ * its panel before or after the keyboard by OneHandedMode.
+ * https://github.com/florisboard/florisboard/blob/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+ * not ported: ImeUi's keyboard, IME window and OneHandedPanel's sizes (only its rule: an element laid before or after
+ * the others of its row by OneHandedMode START or END)
  * not ported: the first FeedBanner's under-the-centre branch (the line is one line always), its subtitle in two lines
  * (one line, the age is shortened instead)
  */
@@ -139,6 +152,9 @@ fun FeedBanner(
     leading: @Composable (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null
 ) {
+    val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+    val startSlot = if (oneHandedMode == OneHandedMode.START) trailing else leading
+    val endSlot = if (oneHandedMode == OneHandedMode.START) leading else trailing
     Row(
         modifier
             .fillMaxWidth()
@@ -147,7 +163,7 @@ fun FeedBanner(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Both action slots keep their room, so the pair stays centred.
-        Box(Modifier.size(BannerActionSize), contentAlignment = Alignment.Center) { leading?.invoke() }
+        Box(Modifier.size(BannerActionSize), contentAlignment = Alignment.Center) { startSlot?.invoke() }
         SubcomposeLayout(modifier = Modifier.weight(1f).padding(horizontal = 12.dp)) { constraints ->
             val gap = 12.dp.roundToPx()
             val unbounded = Constraints()
@@ -184,7 +200,7 @@ fun FeedBanner(
                 subtitleChosen?.place(start + centreChosen.width + gap, (height - subtitleChosen.height) / 2)
             }
         }
-        Box(Modifier.size(BannerActionSize), contentAlignment = Alignment.Center) { trailing?.invoke() }
+        Box(Modifier.size(BannerActionSize), contentAlignment = Alignment.Center) { endSlot?.invoke() }
     }
 }
 
@@ -298,6 +314,10 @@ val CapsuleMenuOffset: DpOffset = run {
  * AppBarWithSearchHorizontalPadding; here on the app's glass (FloatingPane) instead of Material's Surface. The capsule is
  * an item of a list that records the backdrop, so it is drawn with none (MenuPill's pitfall).
  * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/SearchBar.kt#AppBarWithSearch
+ * Left-handed ([LocalLeftHanded]) the actions are laid first, padded at the start, and the navigation icon last, padded at
+ * the end, as FlorisBoard's ImeUi lays an element before or after the others of its row by OneHandedMode START or END.
+ * https://github.com/florisboard/florisboard/blob/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+ * not ported: ImeUi's keyboard, IME window and OneHandedPanel's sizes (only its rule)
  * not ported: AppBarWithSearch's SearchBarState, the expanded search (ExpandedFullScreenContainedSearchBar), the colours and
  * animateColorAsState of the scroll, tonal and shadow elevation, scrollBehavior and windowInsets (the page has its own
  * insets), SearchBarImpl (the input field is the page's own content)
@@ -313,13 +333,37 @@ fun AppBarWithSearch(
 ) {
     CompositionLocalProvider(LocalGlassBackdrop provides null) {
         FloatingPane(shape = shape, modifier = modifier.fillMaxWidth()) {
+            // The side read as FlorisBoard's ImeUi reads OneHandedMode where its row is laid out.
+            // https://github.com/florisboard/florisboard/blob/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+            val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+            val left = oneHandedMode == OneHandedMode.START
+            val navigation: @Composable () -> Unit = {
+                navigationIcon?.let {
+                    Box(
+                        Modifier.padding(
+                            start = if (left) 0.dp else AppBarWithSearchHorizontalPadding,
+                            end = if (left) AppBarWithSearchHorizontalPadding else 0.dp
+                        )
+                    ) { it() }
+                }
+            }
+            val actionsSlot: @Composable () -> Unit = {
+                actions?.let {
+                    Box(
+                        Modifier.padding(
+                            start = if (left) AppBarWithSearchHorizontalPadding else 0.dp,
+                            end = if (left) 0.dp else AppBarWithSearchHorizontalPadding
+                        )
+                    ) {
+                        Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically, content = it)
+                    }
+                }
+            }
             Row(
                 modifier = Modifier.padding(contentPadding),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                navigationIcon?.let {
-                    Box(Modifier.padding(start = AppBarWithSearchHorizontalPadding)) { it() }
-                }
+                if (left) actionsSlot() else navigation()
                 Box(modifier = Modifier.weight(1f)) {
                     Box(
                         Modifier
@@ -327,11 +371,7 @@ fun AppBarWithSearch(
                             .align(Alignment.Center)
                     ) { inputField() }
                 }
-                actions?.let {
-                    Box(Modifier.padding(end = AppBarWithSearchHorizontalPadding)) {
-                        Row(horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically, content = it)
-                    }
-                }
+                if (left) navigation() else actionsSlot()
             }
         }
     }

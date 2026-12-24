@@ -185,6 +185,7 @@ class AccountsTopDraftScreenshotTest : ScreenshotBase() {
             value = "",
             onValueChange = {},
             placeholder = "Search or open a handle",
+            onCard = false,
             leadingIcon = { Icon(MtgaIcons.Search, contentDescription = null) },
             trailingIcon = {
                 // Material's IconButton: a 40 dp circle, the icon 24 dp in onSurfaceVariant.

@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import com.mtga.app.ui.glass.ElevationTokens
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ShapeDefaults
 import androidx.compose.material3.Text
@@ -191,19 +193,21 @@ fun MovableAction(
  * suite's ExtraLarge pane shape instead).
  * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ExtendedFabMediumTokens.kt#ExtendedFabMediumTokens
  * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/FloatingActionButton.kt#MediumExtendedFloatingActionButton
- * not ported: the other tokens (container colour and elevation, the focus, hover and pressed ones, icon and label
- * colours: the glass pane and the theme's primary and onSurface draw them)
+ * The primary container FAB over the list: ContainerColor is the pane's accent wash, ContainerElevation its Level3
+ * shadow, IconColor and LabelTextColor the content colour the pane reads over its wash.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/tokens/ExtendedFabPrimaryContainerTokens.kt#ContainerColor
+ * not ported: the focus, hover and pressed tokens (the glass pane draws the press)
  */
 @Composable
 private fun ExtendedAction(icon: ImageVector, label: String, onClick: () -> Unit) {
-    FloatingPane(shape = ShapeDefaults.ExtraLarge, onClick = onClick) {
+    FloatingPane(shape = ShapeDefaults.ExtraLarge, accent = true, onClick = onClick, shadowElevation = ElevationTokens.Level3) {
         Row(
             Modifier.heightIn(min = 80.dp).padding(start = 26.dp, end = 26.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp), tint = LocalContentColor.current)
             Spacer(Modifier.width(12.dp))
-            Text(label, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.titleLarge, color = LocalContentColor.current, maxLines = 1)
         }
     }
 }

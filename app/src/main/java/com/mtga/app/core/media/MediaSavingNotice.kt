@@ -1,10 +1,13 @@
 package com.mtga.app.core.media
 
+import android.Manifest
 import android.app.DownloadManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
@@ -168,7 +171,11 @@ class MediaSavingNotice(
             barShown = false
             return
         }
+        // The permission check before notify, as showNotification does. areNotificationsEnabled stays: it also covers the user blocking the app's notifications.
+        // https://raw.githubusercontent.com/android/snippets/main/compose/snippets/src/main/java/com/example/compose/snippets/notifications/NotificationsSnippets.kt#showNotification
+        // not ported: ActivityCompat#requestPermissions TODO (platform: no activity to ask from)
         if (!notifications.areNotificationsEnabled()) return
+        if (ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         ensureChannel()
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_mtga)

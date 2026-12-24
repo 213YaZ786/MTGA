@@ -1,8 +1,9 @@
 package com.mtga.app.ui.component
 
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
+import com.mtga.app.MtgaSurface
+import com.mtga.app.data.settings.Settings
+import com.mtga.app.data.settings.ThemeMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -16,9 +17,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mtga.app.core.model.LinkCard
 import com.mtga.app.core.model.Post
 import com.mtga.app.di.appModule
-import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.glass.rememberGlassLook
-import com.mtga.app.ui.theme.MtgaTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -76,11 +74,8 @@ class PostCardFoldTest {
     private fun show(content: @Composable () -> Unit) {
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                MtgaTheme(darkTheme = false, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                        content()
-                    }
+                MtgaSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                    content()
                 }
             }
         }

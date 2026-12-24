@@ -1,14 +1,12 @@
 package com.mtga.app.screenshot
 
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
+import com.mtga.app.MtgaSurface
+import com.mtga.app.data.settings.Settings
+import com.mtga.app.data.settings.ThemeMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
@@ -18,10 +16,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mtga.app.core.link.LinkExpansion
 import com.mtga.app.core.link.LinkSheet
 import com.mtga.app.navigation.ReadableScroll
-import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.glass.glassGround
-import com.mtga.app.ui.glass.rememberGlassLook
-import com.mtga.app.ui.theme.MtgaTheme
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -132,14 +126,9 @@ class LinkSheetExpandDraftScreenshotTest : ScreenshotBase() {
                 val picture = edgePictures++
                 compose.activity.setContent {
                     CompositionLocalProvider(LocalInspectionMode provides true) {
-                        MtgaTheme(darkTheme = false, dynamicColor = false) {
-                            val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                            CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                                key(picture) {
-                                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                                        ReadableScroll { body() }
-                                    }
-                                }
+                        MtgaSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                            key(picture) {
+                                ReadableScroll { body() }
                             }
                         }
                     }

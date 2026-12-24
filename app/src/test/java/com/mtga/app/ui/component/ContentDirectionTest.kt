@@ -2,8 +2,9 @@ package com.mtga.app.ui.component
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
+import com.mtga.app.MtgaSurface
+import com.mtga.app.data.settings.Settings
+import com.mtga.app.data.settings.ThemeMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Rect
@@ -28,9 +29,6 @@ import com.mtga.app.di.appModule
 import com.mtga.app.feature.feed.ProfileHeader
 import com.mtga.app.feature.post.PostPage
 import com.mtga.app.feature.post.ThreadState
-import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.glass.rememberGlassLook
-import com.mtga.app.ui.theme.MtgaTheme
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -114,13 +112,8 @@ class ContentDirectionTest {
     private fun show(direction: LayoutDirection = LayoutDirection.Ltr, content: @Composable () -> Unit) {
         compose.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                MtgaTheme(darkTheme = false, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(
-                        LocalGlass provides look,
-                        LocalContentColor provides MaterialTheme.colorScheme.onBackground,
-                        LocalLayoutDirection provides direction
-                    ) {
+                MtgaSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
                         content()
                     }
                 }

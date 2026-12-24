@@ -837,6 +837,7 @@ class TopArrangementDraftScreenshotTest : ScreenshotBase() {
             value = "",
             onValueChange = {},
             placeholder = "Search or open a handle",
+            onCard = false,
             leadingIcon = { Icon(MtgaIcons.Search, contentDescription = null) },
             trailingIcon = {
                 Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = {}), contentAlignment = Alignment.Center) {

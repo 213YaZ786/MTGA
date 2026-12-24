@@ -2,14 +2,15 @@ package com.mtga.app.screenshot
 
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.LocalContentColor
+import com.mtga.app.MtgaSurface
+import com.mtga.app.data.settings.Settings
+import com.mtga.app.data.settings.ThemeMode
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,11 +33,7 @@ import com.mtga.app.ui.component.FailureDialog
 import com.mtga.app.ui.component.FeedBanner
 import com.mtga.app.ui.component.MenuPill
 import com.mtga.app.ui.component.PostCard
-import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.glass.glassGround
-import com.mtga.app.ui.glass.rememberGlassLook
 import com.mtga.app.ui.icon.MtgaIcons
-import com.mtga.app.ui.theme.MtgaTheme
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -251,14 +248,9 @@ class AlertDraftScreenshotTest : ScreenshotBase() {
                 val picture = edgePictures++
                 compose.activity.setContent {
                     CompositionLocalProvider(LocalInspectionMode provides true) {
-                        MtgaTheme(darkTheme = false, dynamicColor = false) {
-                            val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                            CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                                key(picture) {
-                                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                                        ReadableScroll { body() }
-                                    }
-                                }
+                        MtgaSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                            key(picture) {
+                                ReadableScroll { body() }
                             }
                         }
                     }

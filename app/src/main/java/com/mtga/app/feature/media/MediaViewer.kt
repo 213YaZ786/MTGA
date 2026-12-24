@@ -150,7 +150,7 @@ private fun VideoPage(item: MediaItem, url: String, active: Boolean, onLocalFail
     }
 
     LaunchedEffect(exo, muted) {
-        exo.volume = if (muted) 0f else 1f
+        SafePlayer.sound(exo, !muted)
     }
 
     // GIFs always loop. Videos start alone only when autoplay is on, or when

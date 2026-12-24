@@ -3,7 +3,6 @@ package com.mtga.app.ui.component
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -140,7 +139,7 @@ fun BoxScope.PostActionsOverlay(actions: PostActions, held: @Composable () -> Un
     // https://github.com/connyduck/sparkbutton/blob/main/sparkbutton-compose/src/main/kotlin/at/connyduck/sparkbutton/compose/SparkButton.kt#SparkButton
     LaunchedEffect(actions.burst) {
         if (actions.burst) {
-            // The star goes (scaleOut and fadeOut over STAR_EXIT_MILLIS) before the burst is removed.
+            // The star goes (scaleOut and fadeOut) STAR_EXIT_MILLIS before the burst is removed.
             delay(SPARK_DURATION_MILLIS - STAR_EXIT_MILLIS)
             actions.starVisible = false
             delay(STAR_EXIT_MILLIS)
@@ -165,10 +164,14 @@ fun BoxScope.PostActionsOverlay(actions: PostActions, held: @Composable () -> Un
             secondaryColor = MaterialTheme.colorScheme.primary
         ) {
             // https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation/samples/src/main/java/androidx/compose/animation/samples/AnimatedVisibilitySamples.kt#AnimatedVisibilityWithBooleanVisibleParamNoReceiver
+            // The star on the theme's scheme: its size on fastSpatialSpec, its opacity on fastEffectsSpec.
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+            // not ported: expressive (platform: the app's theme supplies it)
+            val motion = MaterialTheme.motionScheme
             AnimatedVisibility(
                 visible = actions.starVisible,
-                enter = scaleIn(initialScale = 0f) + fadeIn(),
-                exit = fadeOut(animationSpec = tween(STAR_EXIT_MILLIS.toInt())) + scaleOut()
+                enter = scaleIn(motion.fastSpatialSpec()) + fadeIn(motion.fastEffectsSpec()),
+                exit = fadeOut(motion.fastEffectsSpec()) + scaleOut(motion.fastSpatialSpec())
             ) {
                 Image(
                     imageVector = ActionIcons.star,

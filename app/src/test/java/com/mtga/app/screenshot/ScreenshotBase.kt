@@ -8,14 +8,12 @@ import androidx.core.view.WindowInsetsCompat
 import kotlin.math.roundToInt
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
+import com.mtga.app.MtgaSurface
+import com.mtga.app.data.settings.Settings
+import com.mtga.app.data.settings.ThemeMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -24,10 +22,6 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.mtga.app.navigation.ReadableScroll
-import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.glass.glassGround
-import com.mtga.app.ui.glass.rememberGlassLook
-import com.mtga.app.ui.theme.MtgaTheme
 import android.os.SystemClock
 import org.junit.Rule
 import org.junit.rules.ExternalResource
@@ -47,9 +41,8 @@ const val FIXED_NOW = 1_794_139_200_000L
  * the screen's size set through Robolectric's qualifiers, inspection mode on, one picture each; and written as SMS's
  * PersonPageScreenshotTest (this family's model)
  * https://github.com/213YaZ786/SMS/blob/main/app/src/test/java/com/yaz/sms/feature/thread/PersonPageScreenshotTest.kt
- * The frame around the screen is MainActivity's (the theme, glass look and ground), which needs an activity's window
- * bars and the Challenge views, so it is rebuilt here without them. Koin is left to each test: only the ones that
- * draw a PostCard need it.
+ * The frame around the screen is the app's own, MtgaSurface (the theme, glass look, text colour and ground), without the
+ * Challenge views. Koin is left to each test: only the ones that draw a PostCard need it.
  * Changed from LinkedOut's: [window] takes the picture with Roborazzi's captureScreenRoboImage, which draws a dialog's
  * window too (WindowCaptureTest.composeDialog), for the picture of a dialog as it is today.
  * https://github.com/takahirom/roborazzi/blob/main/sample-android/src/test/java/com/github/takahirom/roborazzi/sample/WindowCaptureTest.kt#WindowCaptureTest
@@ -119,17 +112,14 @@ abstract class ScreenshotBase {
                 // picture gives each its own, so a tap in one does not decide the next.
                 val picture = pictures++
                 compose.activity.setContent {
+                    // The app's own frame, as MainActivity draws it: theme, quiet glass (none when [plain]), the page's
+                    // text colour and ground.
+                    val settings = Settings(themeMode = if (night) ThemeMode.DARK else ThemeMode.LIGHT, glass = !plain)
                     CompositionLocalProvider(LocalInspectionMode provides true) {
-                        MtgaTheme(darkTheme = night, dynamicColor = false) {
-                            // The app's own look, quiet glass, as MainActivity sets it; none when [plain].
-                            val look = rememberGlassLook(MaterialTheme.colorScheme, !plain, quiet = true)
-                            CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                                key(picture) {
-                                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                                        // As MtgaApp wraps every route: the readable column on a wide window.
-                                        ReadableScroll { body() }
-                                    }
-                                }
+                        MtgaSurface(settings, dynamicColor = false) {
+                            key(picture) {
+                                // As MtgaApp wraps every route: the readable column on a wide window.
+                                ReadableScroll { body() }
                             }
                         }
                     }
@@ -203,14 +193,9 @@ abstract class ScreenshotBase {
                 val picture = pictures++
                 compose.activity.setContent {
                     CompositionLocalProvider(LocalInspectionMode provides true) {
-                        MtgaTheme(darkTheme = false, dynamicColor = false) {
-                            val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                            CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                                key(picture) {
-                                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                                        ReadableScroll { body() }
-                                    }
-                                }
+                        MtgaSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                            key(picture) {
+                                ReadableScroll { body() }
                             }
                         }
                     }

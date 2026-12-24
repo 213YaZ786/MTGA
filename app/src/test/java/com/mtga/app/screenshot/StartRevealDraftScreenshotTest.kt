@@ -37,7 +37,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.material3.LocalContentColor
+import com.mtga.app.MtgaSurface
+import com.mtga.app.data.settings.Settings
+import com.mtga.app.data.settings.ThemeMode
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -80,10 +82,7 @@ import com.mtga.app.ui.component.LoadingMark
 import com.mtga.app.ui.component.PostCard
 import com.mtga.app.ui.component.SetupTile
 import com.mtga.app.ui.component.SetupTileGrid
-import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.glass.rememberGlassLook
 import com.mtga.app.ui.icon.MtgaIcons
-import com.mtga.app.ui.theme.MtgaTheme
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -226,20 +225,15 @@ class StartRevealDraftScreenshotTest : ScreenshotBase() {
         compose.mainClock.autoAdvance = false
         compose.activity.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                MtgaTheme(darkTheme = night, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(
-                        LocalGlass provides look,
-                        LocalContentColor provides MaterialTheme.colorScheme.onBackground
-                    ) {
-                        Box(
-                            Modifier
-                                .testTag("stage")
-                                .fillMaxSize()
-                                .clipToBounds()
-                                .background(MaterialTheme.colorScheme.background)
-                        ) { Reveal(go.value) }
-                    }
+                // The app's own frame, as ScreenshotBase draws it; the stage keeps its own flat ground.
+                MtgaSurface(Settings(themeMode = if (night) ThemeMode.DARK else ThemeMode.LIGHT), dynamicColor = false) {
+                    Box(
+                        Modifier
+                            .testTag("stage")
+                            .fillMaxSize()
+                            .clipToBounds()
+                            .background(MaterialTheme.colorScheme.background)
+                    ) { Reveal(go.value) }
                 }
             }
         }

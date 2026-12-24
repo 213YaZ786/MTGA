@@ -1,8 +1,9 @@
 package com.mtga.app.ui.component
 
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
+import com.mtga.app.MtgaSurface
+import com.mtga.app.data.settings.Settings
+import com.mtga.app.data.settings.ThemeMode
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -14,9 +15,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.glass.rememberGlassLook
-import com.mtga.app.ui.theme.MtgaTheme
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -47,11 +45,8 @@ class AvatarLetterTest {
                 LocalInspectionMode provides true,
                 LocalDensity provides Density(density.density, fontScale)
             ) {
-                MtgaTheme(darkTheme = false, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                        Avatar(url = null, name = "Ada Lovelace", size = size)
-                    }
+                MtgaSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                    Avatar(url = null, name = "Ada Lovelace", size = size)
                 }
             }
         }

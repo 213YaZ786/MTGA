@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalContentColor
+import com.mtga.app.MtgaSurface
+import com.mtga.app.data.settings.Settings
+import com.mtga.app.data.settings.ThemeMode
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,9 +59,6 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.mtga.app.ui.component.SparkButton
 import com.mtga.app.ui.component.rememberSparkButtonState
-import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.glass.rememberGlassLook
-import com.mtga.app.ui.theme.MtgaTheme
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Test
@@ -131,21 +130,16 @@ class HoldMenuCloseDraftScreenshotTest {
         compose.mainClock.autoAdvance = false
         compose.activity.setContent {
             CompositionLocalProvider(LocalInspectionMode provides true) {
-                MtgaTheme(darkTheme = night, dynamicColor = false) {
-                    val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                    CompositionLocalProvider(
-                        LocalGlass provides look,
-                        LocalContentColor provides MaterialTheme.colorScheme.onBackground
-                    ) {
-                        androidx.compose.runtime.key(picture) {
-                            Box(
-                                Modifier
-                                    .testTag("stage")
-                                    .size(200.dp, 320.dp)
-                                    .clipToBounds()
-                                    .background(MaterialTheme.colorScheme.background)
-                            ) { Stage(go.value, shot.value, proposed, night) }
-                        }
+                // The app's own frame, as ScreenshotBase draws it; the stage keeps its own flat ground.
+                MtgaSurface(Settings(themeMode = if (night) ThemeMode.DARK else ThemeMode.LIGHT), dynamicColor = false) {
+                    androidx.compose.runtime.key(picture) {
+                        Box(
+                            Modifier
+                                .testTag("stage")
+                                .size(200.dp, 320.dp)
+                                .clipToBounds()
+                                .background(MaterialTheme.colorScheme.background)
+                        ) { Stage(go.value, shot.value, proposed, night) }
                     }
                 }
             }

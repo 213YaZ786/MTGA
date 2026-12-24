@@ -6,9 +6,7 @@ import com.mtga.app.ui.glass.LocalGlassBackdrop
 import com.mtga.app.ui.glass.LocalGlass
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -26,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProgressIndicatorDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
@@ -250,7 +249,8 @@ internal suspend fun animateIn(
 }
 
 /**
- * The ring over a load: coming in, the bezelView zooms in and the fill follows [progress] in 300 ms, never going back
+ * The ring over a load: coming in, the bezelView zooms in and the fill follows [progress] on Material's
+ * ProgressAnimationSpec, never going back
  * down within one load; going out, the fill runs to the end, then the bezelView zooms out. The fill is an Animatable
  * moved by animateTo, as PullToRefresh's state moves its distance on the pull:
  * https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/pulltorefresh/PullToRefresh.kt#PullToRefreshState
@@ -270,11 +270,11 @@ internal suspend fun animateRing(
         launch { animateIn(bezelView, animatingIn = true) }
         if (progress != null) {
             snapshotFlow { progress() }.collectLatest { target ->
-                fill.animateTo(max(fill.value, target.coerceIn(0f, 1f)), tween(300, easing = FastOutSlowInEasing))
+                fill.animateTo(max(fill.value, target.coerceIn(0f, 1f)), ProgressIndicatorDefaults.ProgressAnimationSpec)
             }
         }
     } else if (bezelView.alpha.value > 0f) {
-        if (progress != null) fill.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
+        if (progress != null) fill.animateTo(1f, ProgressIndicatorDefaults.ProgressAnimationSpec)
         animateIn(bezelView, animatingIn = false)
         fill.snapTo(0f)
     }

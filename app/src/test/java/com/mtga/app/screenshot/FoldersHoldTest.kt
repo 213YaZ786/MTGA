@@ -1,17 +1,14 @@
 package com.mtga.app.screenshot
 
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
+import com.mtga.app.MtgaSurface
+import com.mtga.app.data.settings.Settings
+import com.mtga.app.data.settings.ThemeMode
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -23,10 +20,6 @@ import com.mtga.app.feature.accounts.DeleteFolderDialog
 import com.mtga.app.feature.accounts.FoldersContent
 import com.mtga.app.feature.accounts.NameDialog
 import com.mtga.app.navigation.ReadableScroll
-import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.glass.glassGround
-import com.mtga.app.ui.glass.rememberGlassLook
-import com.mtga.app.ui.theme.MtgaTheme
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -52,13 +45,8 @@ class FoldersHoldTest : ScreenshotBase() {
 
     private fun show() {
         compose.activity.setContent {
-            MtgaTheme(darkTheme = false, dynamicColor = false) {
-                val look = rememberGlassLook(MaterialTheme.colorScheme, true, quiet = true)
-                CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                    Box(Modifier.fillMaxSize().glassGround(look, MaterialTheme.colorScheme.background)) {
-                        ReadableScroll { Page() }
-                    }
-                }
+            MtgaSurface(Settings(themeMode = ThemeMode.LIGHT), dynamicColor = false) {
+                ReadableScroll { Page() }
             }
         }
         compose.waitForIdle()

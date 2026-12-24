@@ -2,7 +2,6 @@ package com.mtga.app.ui.component
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.draw.drawBehind
 import kotlinx.coroutines.Job
@@ -121,6 +120,11 @@ fun MediaViewerFrame(
         var settle by remember { mutableStateOf<Job?>(null) }
         var screenHeight by remember { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
+        // The swipe's way off or back, and the chrome's fade, on the theme's scheme.
+        // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#expressive
+        // not ported: expressive (platform: the app's theme supplies it)
+        val defaultSpatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+        val defaultEffectsSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         // Whether the chrome shows: flipped by a tap on a page, read by the row below, by the player
         // controls (LocalViewerChrome) and by the system bars (ViewerChromeEffect).
         val chrome = remember { mutableStateOf(true) }
@@ -159,12 +163,12 @@ fun MediaViewerFrame(
                                         // Away off the screen the way it was thrown, then closed.
                                         val way = if (dragY != 0f) Math.signum(dragY) else Math.signum(velocity)
                                         val away = way * (if (screenHeight > 0) screenHeight else 2000).toFloat()
-                                        animate(dragY, away, velocity, spring(dampingRatio = 1f, stiffness = 400f)) { value, _ ->
+                                        animate(dragY, away, velocity, defaultSpatialSpec) { value, _ ->
                                             dragY = value
                                         }
                                         onDismiss()
                                     } else {
-                                        animate(dragY, 0f, velocity, spring()) { value, _ -> dragY = value }
+                                        animate(dragY, 0f, velocity, defaultSpatialSpec) { value, _ -> dragY = value }
                                     }
                                 }
                             }
@@ -187,8 +191,8 @@ fun MediaViewerFrame(
                 CompositionLocalProvider(LocalGlassBackdrop provides pagerBackdrop.takeIf { look != null }) {
                     AnimatedVisibility(
                         visible = chrome.value,
-                        enter = fadeIn(),
-                        exit = fadeOut()
+                        enter = fadeIn(defaultEffectsSpec),
+                        exit = fadeOut(defaultEffectsSpec)
                     ) {
                         // The top row is FloatingTop's layout (SMS, AGPL-3.0, same author,
                         // https://github.com/213YaZ786/SMS/blob/main/app/src/main/java/com/yaz/sms/ui/component/FloatingPane.kt#FloatingTop):

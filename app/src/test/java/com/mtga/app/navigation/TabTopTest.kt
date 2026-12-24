@@ -1,9 +1,9 @@
 package com.mtga.app.navigation
 
 import androidx.activity.ComponentActivity
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
+import com.mtga.app.MtgaSurface
+import com.mtga.app.data.settings.Settings
+import com.mtga.app.data.settings.ThemeMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -23,9 +23,6 @@ import com.mtga.app.data.cache.FeedCache
 import com.mtga.app.data.settings.SettingsStore
 import com.mtga.app.di.appModule
 import com.mtga.app.ui.component.SyncFrequency
-import com.mtga.app.ui.glass.LocalGlass
-import com.mtga.app.ui.glass.rememberGlassLook
-import com.mtga.app.ui.theme.MtgaTheme
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import java.util.concurrent.TimeUnit
@@ -112,11 +109,8 @@ class TabTopTest {
         }
         runBlocking { koin.get<FeedCache>().write(Feed("user00", "User 00", posts, "api.fxtwitter.com", now)) }
         compose.setContent {
-            MtgaTheme(darkTheme = false, dynamicColor = false) {
-                val look = rememberGlassLook(MaterialTheme.colorScheme, false, quiet = true)
-                CompositionLocalProvider(LocalGlass provides look, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
-                    MtgaApp()
-                }
+            MtgaSurface(Settings(themeMode = ThemeMode.LIGHT, glass = false), dynamicColor = false) {
+                MtgaApp()
             }
         }
         compose.mainClock.autoAdvance = false

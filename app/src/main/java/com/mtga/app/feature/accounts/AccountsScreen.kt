@@ -334,6 +334,7 @@ fun AccountsScreen(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = "Search or open a handle",
+                    onCard = false,
                     leadingIcon = { Icon(MtgaIcons.Search, contentDescription = null) },
                     trailingIcon = { Row(verticalAlignment = Alignment.CenterVertically) { fieldActions() } },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),

@@ -101,7 +101,7 @@ internal fun InlineVideo(url: String, onClick: () -> Unit, modifier: Modifier = 
         SafePlayer.build(context, videoCache.dataSourceFactory()).apply {
             setMediaItem(PlayableItem.fromUri(url))
             repeatMode = Player.REPEAT_MODE_ALL
-            volume = 0f
+            SafePlayer.sound(this, false)
             prepare()
         }
     }
