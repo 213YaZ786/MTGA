@@ -7,7 +7,9 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -15,6 +17,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.mtga.app.MainActivity
 import com.mtga.app.core.model.Feed
 import com.mtga.app.core.model.Post
@@ -54,6 +57,7 @@ import org.robolectric.shadows.ShadowLooper
  * https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/test/java/com/linkedout/app/navigation/NightTextTest.kt#NightTextTest
  * MTGA's tabs and Settings sections stand for LinkedOut's (no Jobs tab), its posts' ids, links and source for
  * LinkedIn's, and the guide is also walked from About's tile, so both glass states see it.
+ * Added to LinkedOut's: the window in touch mode, and a page that does not open fails the walk.
  * Three cases: glass on, glass off, and the guide's tiles (welcomeSeen false, nobody followed).
  */
 @RunWith(AndroidJUnit4::class)
@@ -65,6 +69,7 @@ class NightTextTest {
     private var scenario: ActivityScenario<MainActivity>? = null
     private val failures = mutableListOf<String>()
     private val seen = mutableSetOf<String>()
+    private val routes = mutableSetOf<String>()
     private var glassCase = true
 
     @After
@@ -84,49 +89,54 @@ class NightTextTest {
     fun `no text of the guide is drawn black by night`() {
         launch(glass = true, welcomeSeen = false, followed = false)
         waitUntil("the guide") { onScreen(hasText("Start")) || onScreen(hasContentDescription("Start")) }
-        collect("guide")
+        shown("guide", hasContentDescription("Start"))
         report()
     }
 
     private fun walk(glass: Boolean) {
         launch(glass, welcomeSeen = true, followed = true)
         waitUntil("Home's posts") { onScreen(hasText("Post p00")) }
-        collect("Home")
+        shown("Home", hasText("Post p00"))
 
         // The post page and the profile, opened from Home's card.
         tap(hasText("Post p00"))
         settle(1_500)
-        collect("post page")
+        opened("post page", hasContentDescription("Copy link"))
         back()
         tap(hasText("Member 00"))
         settle(1_500)
-        collect("member00's profile")
+        opened("member00's profile", hasContentDescription("Profile picture"))
         back()
 
         // Search, from Home's field.
         tap(hasText("Search"))
         settle(1_500)
-        collect("Search")
+        opened("Search", hasText("Search"))
         back()
 
         tapTab("Accounts")
-        collect("Accounts")
+        shown("Accounts", hasContentDescription("Paste a link or a handle"))
         tap(hasText("All"), index = 1)
         settle(500)
-        collect("Accounts' folder menu")
+        shown("Accounts' folder menu", hasText("Manage folders"))
         tap(hasText("Manage folders"))
         settle(1_500)
-        collect("Folders")
+        opened("Folders", hasText("Folders"))
         back()
 
         tapTab("Settings")
-        collect("Settings")
-        // Every section of Settings, opened from its row, then the pages its tiles reach.
+        shown("Settings", hasText("Appearance"))
+        // Every section of Settings with one of its tiles, opened from its row, then the pages its tiles reach.
         listOf(
-            "Appearance", "Media", "Sources", "Reading", "Background updates", "Storage", "Accounts file", "Support", "About"
-        ).forEach { section ->
+            "Appearance" to "Pure black", "Media" to "Autoplay", "Sources" to "FxTwitter", "Reading" to "Keep my place",
+            "Background updates" to "New posts", "Storage" to "Keep posts", "Accounts file" to "Export",
+            "Support" to "Activity log", "About" to "Source code"
+        ).forEach { (section, sectionTile) ->
             tap(hasText(section))
             settle(1_000)
+            check(onScreen(hasStateDescription("Expanded") and hasAnyDescendant(hasText(section))) && onScreen(hasText(sectionTile))) {
+                "Settings, $section did not open, on screen: " + shownTexts()
+            }
             collect("Settings, $section")
             listOf(
                 "Saved media" to "Saved media",
@@ -136,13 +146,37 @@ class NightTextTest {
             ).filter { onScreen(hasText(it.first)) }.forEach { (tile, route) ->
                 tap(hasText(tile))
                 settle(1_500)
-                collect(route)
+                // The guide opens over the tabs, the other three are pages of their own.
+                if (route == "guide from About") shown(route, hasContentDescription("Done")) else opened(route, hasText(tile))
                 back()
             }
             // Back to the sections when the section opened a page of its own.
             if (!onScreen(hasText("Appearance"))) back()
         }
+        assertTrue(
+            "pages reached: $routes",
+            routes.containsAll(listOf("Saved media", "Connection", "Activity log", "guide from About"))
+        )
         report()
+    }
+
+    // A page of its own took the screen: the dock left with the tabs and the page's own [sign] is there, as
+    // FrontrBackTest reads it.
+    // https://github.com/213YaZ786/Frontr/blob/main/app/src/test/java/com/frontr/app/navigation/FrontrBackTest.kt
+    private fun opened(route: String, sign: SemanticsMatcher) {
+        check(!onScreen(dockTab)) { "$route did not open, on screen: " + shownTexts() }
+        shown(route, sign)
+    }
+
+    // The [sign] of [route] is displayed: the tabs share one pager, so one out of sight still has its nodes.
+    // https://github.com/androidx/androidx/blob/androidx-main/compose/ui/ui-test/src/commonMain/kotlin/androidx/compose/ui/test/Assertions.kt#isDisplayed
+    // not ported: isDisplayed (platform: called from Compose's test library itself)
+    private fun shown(route: String, sign: SemanticsMatcher) {
+        val nodes = compose.onAllNodes(sign, useUnmergedTree = true)
+        check(nodes.fetchSemanticsNodes().indices.any { nodes[it].isDisplayed() }) {
+            "$route did not open, on screen: " + shownTexts()
+        }
+        collect(route)
     }
 
     private fun launch(glass: Boolean, welcomeSeen: Boolean, followed: Boolean) {
@@ -192,6 +226,10 @@ class NightTextTest {
             }
             runBlocking { koin.get<FeedCache>().write(Feed("member00", "Member 00", posts, "api.fxtwitter.com", now)) }
         }
+        // A phone under a finger is in touch mode. Robolectric's window starts out of it, where Android gives the first
+        // focusable the focus, and a focus taken on another tab moves the pager off Home.
+        // https://github.com/robolectric/robolectric/blob/master/shadows/framework/src/main/java/org/robolectric/shadows/ShadowWindowManagerGlobal.java#setInTouchMode
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
         scenario = ActivityScenario.launch(MainActivity::class.java)
         compose.mainClock.autoAdvance = false
         if (followed) waitUntil("Home's dock") { onScreen(dockTab) }
@@ -203,6 +241,7 @@ class NightTextTest {
             SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true
         ).fetchSemanticsNodes()
         assertTrue("$route (glass $glassCase) drew no text", nodes.isNotEmpty())
+        routes += route
         nodes.forEach { node ->
             val results = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
