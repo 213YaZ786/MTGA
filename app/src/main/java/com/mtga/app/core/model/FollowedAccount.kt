@@ -13,7 +13,11 @@ data class FollowedAccount(
      * [com.mtga.app.data.accounts.AccountStore].
      */
     val folder: String = MAIN,
-    val addedAtMillis: Long = 0L
+    val addedAtMillis: Long = 0L,
+    /** Its reposts stay off Home, its folder and the notifications; its own page keeps them. */
+    val hideReposts: Boolean = false,
+    /** The same for its replies to others; its own threads stay. */
+    val hideReplies: Boolean = false
 ) {
     companion object {
         /** Where an account goes when it has been put nowhere. Cannot be renamed or deleted. */

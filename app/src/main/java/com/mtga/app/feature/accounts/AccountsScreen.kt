@@ -76,7 +76,20 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.style.TextDirection
 import com.mtga.app.ui.component.Avatar
+import com.mtga.app.ui.component.CARD_END_GAP
+import com.mtga.app.ui.component.HoldAction
+import com.mtga.app.ui.component.HoldMenu
+import com.mtga.app.ui.component.ItemLeadingAvatarSize
+import com.mtga.app.ui.component.ListCapsule
+import com.mtga.app.ui.component.QuietButton
+import com.mtga.app.ui.component.WholeText
+import com.mtga.app.ui.component.ZoneAlertDialog
 import com.mtga.app.ui.component.relativeTime
 import com.mtga.app.ui.icon.MtgaIcons
 import org.koin.androidx.compose.koinViewModel
@@ -85,7 +98,7 @@ import org.koin.androidx.compose.koinViewModel
  * Accounts and search merged. One pill search bar on top: it filters the
  * accounts you follow, and when the text is a handle you do not follow yet, a
  * card offers to open that profile or follow it. Typing never follows anyone.
- * Unfollowing happens on the profile, which keeps it away from a stray tap.
+ * Unfollowing is on the profile and in a row's long press menu, and asks first.
  */
 @Composable
 fun AccountsScreen(
@@ -124,6 +137,27 @@ fun AccountsScreen(
     val focus = LocalFocusManager.current
     val context = LocalContext.current
     val haptics = rememberHaptics()
+
+    // The profile's own question, named with the account: a list has several.
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/feed/FeedScreen.kt#FeedScreen
+    // not ported: FeedScreen (in app/src/main/java/com/mtga/app/feature/feed/FeedScreen.kt#FeedScreen)
+    // not ported: opensAnotherProfile (in app/src/main/java/com/mtga/app/feature/feed/FeedScreen.kt#opensAnotherProfile)
+    var confirmUnfollow by remember { mutableStateOf<AccountRow?>(null) }
+    confirmUnfollow?.let { row ->
+        ZoneAlertDialog(
+            onDismissRequest = { confirmUnfollow = null },
+            refuseObscuredTaps = true,
+            title = { Text("Unfollow ${row.name ?: "@${row.handle}"}?") },
+            confirmButton = {
+                QuietButton(onClick = {
+                    confirmUnfollow = null
+                    haptics.done()
+                    viewModel.unfollow(row.handle)
+                }) { Text("Unfollow") }
+            },
+            dismissButton = { QuietButton(onClick = { confirmUnfollow = null }) { Text("Cancel") } }
+        )
+    }
 
     // Coming back from a profile may have brought new posts or an avatar.
     LaunchedEffect(Unit) { viewModel.refresh() }
@@ -246,7 +280,6 @@ fun AccountsScreen(
                 // not ported: AccountsScreen (the screen itself is this file's, only its banner with the folder pill and menu is rebuilt here)
                 // not ported: paste (MTGA's own paste() above reads the clipboard for X handles and stays)
                 // not ported: open (MTGA's own open() above takes a handle only, X has one kind of account)
-                // not ported: the hold menu, the headline and the unread count of LinkedOut's rows (MTGA's rows stay as they are)
                 // not ported: DropdownMenuGroup (the app's ui/component/GlassMenu.kt is its port, used as it is)
                 // Point 41: one glass capsule, the real search field in its middle, nothing under it (the count of accounts
                 // is in the field's words and in the menu's rows).
@@ -363,7 +396,10 @@ fun AccountsScreen(
                     onClick = { open(row.handle) },
                     // Only once the reader has made a folder. With Main alone
                     // the chip would name the one place everything is.
-                    onFile = if (folders.size > 1) ({ filing = row }) else null
+                    onFile = if (folders.size > 1) ({ filing = row }) else null,
+                    onUnfollow = { confirmUnfollow = row },
+                    onHideReposts = { viewModel.setHideReposts(row.handle, !row.hideReposts) },
+                    onHideReplies = { viewModel.setHideReplies(row.handle, !row.hideReplies) }
                 )
             }
 
@@ -386,84 +422,104 @@ fun AccountsScreen(
     }
 }
 
+/**
+ * One followed account on the kit's capsule: the avatar, the name whole with its handle under it, and at the end the age
+ * of its last post with the folder's chip under it. A tap opens the account, a long press the suite's HoldMenu, the
+ * capsule drawn twice (in the list and lifted) and the menu opened as the post card does.
+ * https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/accounts/AccountsScreen.kt#AccountCard
+ * MTGA keeps its folder's chip where LinkedOut has the unread count, and its menu gains the two choices of point 89.
+ */
 @Composable
-private fun AccountCard(row: AccountRow, onClick: () -> Unit, onFile: (() -> Unit)?) {
-    ZoneSurface(
-        onClick = onClick,
-        shape = ShapeDefaults.ExtraLarge,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = 44.dp)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    row.name ?: "@${row.handle}",
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (row.name != null) {
+internal fun AccountCard(
+    row: AccountRow,
+    onClick: () -> Unit,
+    onFile: (() -> Unit)?,
+    onUnfollow: () -> Unit,
+    onHideReposts: () -> Unit,
+    onHideReplies: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = rememberHaptics()
+    var menuOpen by remember { mutableStateOf(false) }
+    // The zone's place in its window, which HoldMenu lifts the copy from.
+    var bounds by remember { mutableStateOf(Rect.Zero) }
+    // The lifted copy takes no tap: its clicks are null.
+    val zone: @Composable (Modifier, (() -> Unit)?, (() -> Unit)?) -> Unit = { outer, onTap, onLongClick ->
+        ListCapsule(
+            modifier = outer.fillMaxWidth(),
+            onClick = onTap,
+            onLongClick = onLongClick,
+            face = { Avatar(url = row.avatarUrl, name = row.name ?: row.handle, size = ItemLeadingAvatarSize) },
+            mark = {
+                Column(Modifier.padding(start = CARD_END_GAP), horizontalAlignment = Alignment.End) {
                     Text(
-                        "@${row.handle}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        row.lastPostMillis?.let(::relativeTime) ?: "Not read yet",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    // The folder is a control, not a label: tapping the card opens
+                    // the account, tapping this files it.
+                    if (onFile != null) {
+                        AssistChip(
+                            onClick = { if (onTap != null) onFile() },
+                            label = { Text(row.folder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(MtgaIcons.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.widthIn(max = 140.dp)
+                        )
+                    }
                 }
             }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ) {
+            // The name whole on the lines it needs, in its own direction (point 80).
+            val style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content)
+            WholeText(row.name ?: "@${row.handle}", style = style)
+            if (row.name != null) {
                 Text(
-                    row.lastPostMillis?.let(::relativeTime) ?: "Not read yet",
-                    style = MaterialTheme.typography.labelMedium,
+                    "@${row.handle}",
+                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                // The folder is a control, not a label: tapping the card opens
-                // the account, tapping this files it.
-                if (onFile != null) {
-                    AssistChip(
-                        onClick = onFile,
-                        label = { Text(row.folder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        leadingIcon = { Icon(MtgaIcons.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        modifier = Modifier.widthIn(max = 140.dp)
-                    )
-                }
             }
+        }
+    }
+    Box(modifier) {
+        zone(
+            Modifier
+                .onGloballyPositioned { bounds = it.boundsInWindow() }
+                .graphicsLayer { alpha = if (menuOpen) 0f else 1f },
+            { haptics.tick(); onClick() },
+            { haptics.firm(); menuOpen = true }
+        )
+        if (menuOpen) {
+            HoldMenu(
+                bounds = bounds,
+                actions = listOfNotNull(
+                    HoldAction(MtgaIcons.Person, "Open", run = onClick),
+                    onFile?.let { HoldAction(MtgaIcons.Folder, "File", run = it) },
+                    HoldAction(MtgaIcons.Repost, if (row.hideReposts) "Show reposts" else "Hide reposts", run = onHideReposts),
+                    HoldAction(MtgaIcons.Comment, if (row.hideReplies) "Show replies" else "Hide replies", run = onHideReplies),
+                    HoldAction(MtgaIcons.Delete, "Unfollow", danger = true, run = onUnfollow)
+                ),
+                onDismiss = { menuOpen = false }
+            ) { zone(Modifier, null, null) }
         }
     }
 }
 
+// The handle typed and not followed yet, on the same capsule in the accent; its zone gives the text its colour. The
+// handle alone, as Frontr's CandidateCard: the card's tap opens the profile, no "Tap to" line.
+// https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/accounts/AccountsScreen.kt#CandidateCard
 @Composable
-private fun CandidateCard(handle: String, onOpen: () -> Unit, onFollow: () -> Unit) {
-    ZoneSurface(
-        onClick = onOpen,
-        shape = ShapeDefaults.ExtraLarge,
-        color = MaterialTheme.colorScheme.secondaryContainer,
+internal fun CandidateCard(handle: String, onOpen: () -> Unit, onFollow: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = rememberHaptics()
+    ListCapsule(
+        modifier = modifier.fillMaxWidth(),
         accent = true,
-        modifier = Modifier.fillMaxWidth()
+        onClick = { haptics.tick(); onOpen() },
+        face = { Avatar(url = null, name = handle, size = ItemLeadingAvatarSize) },
+        end = { BoldButton(onClick = onFollow, filled = true) { Text("Follow") } }
     ) {
-        Row(
-            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Avatar(url = null, name = handle, size = 44.dp)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "@$handle",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                // The handle alone, as Frontr's CandidateCard: the card's tap opens the profile, no "Tap to" line.
-            }
-            BoldButton(onClick = onFollow, filled = true) { Text("Follow") }
-        }
+        WholeText("@$handle", style = MaterialTheme.typography.titleMedium.copy(textDirection = TextDirection.Content))
     }
 }
 

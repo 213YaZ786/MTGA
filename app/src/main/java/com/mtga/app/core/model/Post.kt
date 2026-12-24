@@ -393,5 +393,11 @@ data class Conversation(
     val replies: List<List<Post>>,
     val host: String,
     /** X marks the post sensitive: FeedRepository empties the conversation and the page says so alone. */
-    val sensitive: Boolean = false
+    val sensitive: Boolean = false,
+    /** The bottom cursor: the next page of replies, null when the source gives none (Nitter) or the last page is read. */
+    val cursor: String? = null
 )
+
+// The two orders the replies can be asked in, FxEmbed's ranking_mode with its default first.
+// https://raw.githubusercontent.com/FxEmbed/FxEmbed/main/src/realms/api/routes.ts#conversationV2Route
+enum class RankingMode(val query: String) { LIKES("likes"), RECENCY("recency") }

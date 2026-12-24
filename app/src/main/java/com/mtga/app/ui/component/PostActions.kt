@@ -1,5 +1,7 @@
 package com.mtga.app.ui.component
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
@@ -41,8 +43,8 @@ import org.koin.compose.koinInject
 /**
  * A long press on a post opens the suite's long press menu (HoldMenu, SMS's
  * message menu): the post lifts out of the feed over the blurred screen and
- * a pane of glass under it offers like, archive, share, and save media when
- * the post has some. Likes and archives stay on the phone, see PostMarks. A
+ * a pane of glass under it offers like, archive, share, copy text when the
+ * post has words, copy link, and save media when the post has some. Likes and archives stay on the phone, see PostMarks. A
  * new like plays SparkButton's star over the card once the menu has closed.
  *
  * The post card puts [tracker] on the zone it draws, calls [open] on a long
@@ -97,6 +99,26 @@ class PostActions internal constructor(
         runCatching { context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
 
+    /** Whether the post has words to copy: a picture alone has none. */
+    internal val canCopyText: Boolean get() = post.text.isNotBlank()
+
+    // The post's words, whole, to the clipboard, as Bluesky's post menu does (its Clipboard.setStringAsync).
+    // Android 13 and later show the copy themselves, so no toast of ours over it.
+    // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/PostControls/PostMenu/PostMenuItems.tsx#onCopyPostText
+    // not ported: onBlockAuthor, onDeletePost, onHidePost, onLabelReply, onMuteAuthor, onPressPin (platform: public pages without an account)
+    // not ported: onPressShowLess, onPressShowMore, onReportMisclassification, onSignIn (platform: public pages without an account)
+    // not ported: onToggleQuotePostAttachment, onToggleReplyVisibility, onToggleThreadMute (platform: public pages without an account)
+    // not ported: onPressTranslate, onPressHideTranslation (platform: no translation engine here)
+    // not ported: onToggleWordsAndTagsMute (in shared/reader/main/ui/component/MutedWordsDialog.kt.tpl#MutedWordsDialog)
+    // not ported: PostMenuItems (in shared/reader/main/ui/component/PostActions.kt.tpl#PostActionsOverlay)
+    internal fun onCopyPostText() = setClipboard("Post text", post.text)
+
+    internal fun onCopyLink() = setClipboard("Post link", post.permalink)
+
+    private fun setClipboard(label: String, str: String) {
+        context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, str))
+    }
+
     internal val canSave: Boolean get() = post.media.isNotEmpty()
 
     internal fun save() = post.media.forEach(onDownload)
@@ -128,6 +150,8 @@ fun BoxScope.PostActionsOverlay(actions: PostActions, held: @Composable () -> Un
                 HoldAction(ActionIcons.star, if (liked) "Unlike" else "Like", run = actions::like),
                 HoldAction(ActionIcons.archive, if (archived) "Unarchive" else "Archive", run = actions::archive),
                 HoldAction(ActionIcons.share, "Share", run = actions::share),
+                if (actions.canCopyText) HoldAction(ActionIcons.ContentCopy, "Copy text", run = actions::onCopyPostText) else null,
+                HoldAction(ActionIcons.Link, "Copy link", run = actions::onCopyLink),
                 if (actions.canSave) HoldAction(ActionIcons.save, "Save media", run = actions::save) else null
             ),
             onDismiss = { actions.menuOpen = false },
@@ -209,6 +233,34 @@ private object ActionIcons {
         )
     }
     val save by lazy { icon("Save", "M19,9h-4V3H9v6H5l7,7 7,-7zM5,18v2h14v-2H5z") }
+
+    // Material Symbols Rounded "content_copy" and "link", viewport 960, built as GlassMenu's ChevronRight.
+    // https://raw.githubusercontent.com/213YaZ786/Contacts/main/app/src/main/java/com/yaz/contacts/ui/component/GlassMenu.kt#ChevronRight
+    // The path data: https://github.com/google/material-design-icons/blob/master/symbols/android/content_copy/materialsymbolsrounded/content_copy_24px.xml
+    val ContentCopy: ImageVector by lazy {
+        val pathData = "M360,720Q327,720 303.5,696.5Q280,673 280,640L280,160Q280,127 303.5,103.5Q327,80 360,80L720,80Q753,80 776.5,103.5Q800,127 800,160L800,640Q800,673 776.5,696.5Q753,720 720,720L360,720Z" +
+            "M360,640L720,640Q720,640 720,640Q720,640 720,640L720,160Q720,160 720,160Q720,160 720,160L360,160Q360,160 360,160Q360,160 360,160L360,640Q360,640 360,640Q360,640 360,640Z" +
+            "M200,880Q167,880 143.5,856.5Q120,833 120,800L120,280Q120,263 131.5,251.5Q143,240 160,240Q177,240 188.5,251.5Q200,263 200,280L200,800Q200,800 200,800Q200,800 200,800L600,800Q617,800 628.5,811.5Q640,823 640,840Q640,857 628.5,868.5Q617,880 600,880L200,880Z" +
+            "M360,640Q360,640 360,640Q360,640 360,640L360,160Q360,160 360,160Q360,160 360,160L360,160Q360,160 360,160Q360,160 360,160L360,640Q360,640 360,640Q360,640 360,640L360,640Z"
+        ImageVector.Builder("ContentCopy", 24.dp, 24.dp, viewportWidth = 960f, viewportHeight = 960f, autoMirror = true)
+            .addPath(pathData = PathParser().parsePathString(pathData).toNodes(), fill = SolidColor(Color.White))
+            .build()
+    }
+
+    // https://github.com/google/material-design-icons/blob/master/symbols/android/link/materialsymbolsrounded/link_24px.xml
+    val Link: ImageVector by lazy {
+        val pathData = "M280,680Q197,680 138.5,621.5Q80,563 80,480Q80,397 138.5,338.5Q197,280 280,280L400,280Q417,280 428.5,291.5" +
+            "Q440,303 440,320Q440,337 428.5,348.5Q417,360 400,360L280,360Q230,360 195,395Q160,430 160,480Q160,530 195,565" +
+            "Q230,600 280,600L400,600Q417,600 428.5,611.5Q440,623 440,640Q440,657 428.5,668.5Q417,680 400,680L280,680Z" +
+            "M360,520Q343,520 331.5,508.5Q320,497 320,480Q320,463 331.5,451.5Q343,440 360,440L600,440Q617,440 628.5,451.5" +
+            "Q640,463 640,480Q640,497 628.5,508.5Q617,520 600,520L360,520Z" +
+            "M560,680Q543,680 531.5,668.5Q520,657 520,640Q520,623 531.5,611.5Q543,600 560,600L680,600Q730,600 765,565" +
+            "Q800,530 800,480Q800,430 765,395Q730,360 680,360L560,360Q543,360 531.5,348.5Q520,337 520,320Q520,303 531.5,291.5" +
+            "Q543,280 560,280L680,280Q763,280 821.5,338.5Q880,397 880,480Q880,563 821.5,621.5Q763,680 680,680L560,680Z"
+        ImageVector.Builder("Link", 24.dp, 24.dp, viewportWidth = 960f, viewportHeight = 960f)
+            .addPath(pathData = PathParser().parsePathString(pathData).toNodes(), fill = SolidColor(Color.White))
+            .build()
+    }
 
     private fun icon(name: String, path: String): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {

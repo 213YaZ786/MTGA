@@ -88,6 +88,16 @@ class FxTwitterParserTest {
         assertEquals(PostKind.REPLY, read.main?.kind)
     }
 
+    // The cursor of a conversation as api.fxtwitter.com gave it on 24 December 2026: `cursor.bottom`, null on the last page.
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/test/java/com/mtga/app/data/fxtwitter/FxTwitterParserTest.kt#FxTwitterParserTest
+    @Test
+    fun `a conversation keeps the cursor of its next replies`() {
+        val head = conversation.trimEnd().removeSuffix("}")
+        assertEquals("DAAK/x+w=", FxTwitterParser.conversation("""$head,"cursor":{"bottom":"DAAK/x+w="}}""", "api.fxtwitter.com")?.cursor)
+        assertNull(FxTwitterParser.conversation("""$head,"cursor":{"bottom":null}}""", "api.fxtwitter.com")!!.cursor)
+        assertNull(FxTwitterParser.conversation("""$head,"cursor":null}""", "api.fxtwitter.com")!!.cursor)
+    }
+
     @Test
     fun `an answer that is not a timeline gives nothing`() {
         assertNull(FxTwitterParser.timeline("""{"code":404,"message":"Not found"}"""))

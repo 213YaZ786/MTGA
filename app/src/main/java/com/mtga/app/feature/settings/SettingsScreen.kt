@@ -139,6 +139,11 @@ private fun appearanceTiles(settings: com.mtga.app.data.settings.Settings, viewM
         id = "square", name = "Square avatars", title = "Square avatars", icon = MtgaIcons.Person,
         summary = "Rounded squares instead of circles",
         checked = settings.squareAvatars, onChange = viewModel::setSquareAvatars
+    ),
+    SettingsSwitchTile(
+        id = "lefthanded", name = "Left-handed", title = "Left-handed", icon = SettingsIcons.SwipeLeft,
+        summary = "",
+        checked = settings.leftHanded, onChange = viewModel::setLeftHanded
     )
 )
 

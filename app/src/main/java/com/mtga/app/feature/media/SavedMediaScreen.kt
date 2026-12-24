@@ -44,6 +44,7 @@ import com.mtga.app.ui.component.QuietButton
 import com.mtga.app.ui.component.FloatingFrame
 import com.mtga.app.ui.component.FloatingTop
 import com.mtga.app.ui.component.navigationBarBottom
+import com.mtga.app.ui.glass.LocalGlass
 import com.mtga.app.ui.icon.MtgaIcons
 import org.koin.androidx.compose.koinViewModel
 
@@ -154,7 +155,8 @@ internal fun SavedMediaContent(
                         Text(
                             pluralStringResource(R.plurals.files, state.fileCount, state.fileCount),
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            // On the bare ground: the glass's own heading ink, which reads over its light.
+                            color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )

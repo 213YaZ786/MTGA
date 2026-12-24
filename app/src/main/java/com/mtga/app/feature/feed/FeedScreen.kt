@@ -21,13 +21,6 @@ import coil3.compose.AsyncImage
 import com.mtga.app.ui.component.rememberMediaPolicy
 import java.util.Locale
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
@@ -85,9 +78,10 @@ import com.mtga.app.ui.component.ErrorPanel
 import com.mtga.app.ui.component.LocalDockPadding
 import com.mtga.app.ui.component.LocalInlinePlaying
 import com.mtga.app.ui.component.PostCard
-import com.mtga.app.ui.component.FoldedPost
+import com.mtga.app.ui.component.FeedFooter
+import com.mtga.app.ui.component.ListFooter
+import com.mtga.app.ui.component.MutedPost
 import com.mtga.app.data.mute.MutedWordStore
-import com.mtga.app.data.mute.mutedWordIn
 import com.mtga.app.ui.component.rememberInlineTarget
 import com.mtga.app.ui.component.relativeTime
 import com.mtga.app.ui.icon.MtgaIcons
@@ -307,71 +301,31 @@ fun FeedScreen(
 
             items(shown, key = { it.id }) { post ->
                 // A post holding a muted word is folded until Show is tapped, for this visit to the screen.
-                val mutedWord = remember(post, mutedWords) {
-                    mutedWordIn(
-                        mutedWords,
-                        listOf(post.text, post.quoted?.text.orEmpty(), post.card?.title.orEmpty(), post.card?.description.orEmpty(), post.authorHandle, post.authorName) + post.links
+                val row = Modifier.padding(horizontal = readable).animateItem()
+                MutedPost(post, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
+                    PostCard(
+                        post = post,
+                        read = marksReady && post.id in readIds,
+                        onClick = { onOpenPost(post) },
+                        // The profile's own posts do not open it again: their header opens the post (requests.md point 82,
+                        // Frontr's point 32); a repost keeps its author's profile.
+                        onOpenProfile = onOpenProfile.takeIf { opensAnotherProfile(post, handle) },
+                        onOpenLink = { uriHandler.openUri(it) },
+                        onDownload = { downloader.download(it, post.authorHandle, post) },
+                        showStats = settings.showCounts,
+                        onOpenMedia = { index -> viewing = Triple(post.id, post.media, index) },
+                        modifier = row
                     )
                 }
-                if (mutedWord != null && post.id !in revealed) {
-                    Box(Modifier.padding(horizontal = readable).animateItem()) { FoldedPost(mutedWord, onShow = { revealed = revealed + post.id }) }
-                    return@items
-                }
-                PostCard(
-                    post = post,
-                    read = marksReady && post.id in readIds,
-                    onClick = { onOpenPost(post) },
-                    // The profile's own posts do not open it again: their header opens the post (requests.md point 82,
-                    // Frontr's point 32); a repost keeps its author's profile.
-                    onOpenProfile = onOpenProfile.takeIf { opensAnotherProfile(post, handle) },
-                    onOpenLink = { uriHandler.openUri(it) },
-                    onDownload = { downloader.download(it, post.authorHandle, post) },
-                    showStats = settings.showCounts,
-                    onOpenMedia = { index -> viewing = Triple(post.id, post.media, index) },
-                    modifier = Modifier.padding(horizontal = readable).animateItem()
-                )
             }
 
             item(key = "footer") {
-                // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedScreen
-                // https://github.com/androidx/androidx/blob/androidx-main/compose/animation/animation/samples/src/main/java/androidx/compose/animation/samples/AnimatedContentSamples.kt#SimpleAnimatedContentSample
-                // The footer's states (mark, button, text) cross through nothing (no Crossfade: it makes the height jump):
-                // animateContentSize is the one animator of the height, so AnimatedContent's own size change snaps
-                // (requests.md point 82, Frontr's point 70).
-                // not ported: FeedScreen (the screen is this file's own, only the footer is taken)
-                // not ported: simpleAnimatedContentSample (the sample's function; its AnimatedContent is used here, inline)
-                // not ported: foo, bar, baz (the sample's own demo functions)
-                // The fades read the theme's expressive effects springs (Suite U19).
-                // https://github.com/androidx/androidx/blob/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/MotionScheme.kt#MotionScheme
-                // not ported: expressive, standard (the theme builds its scheme; the footer reads it through MaterialTheme.motionScheme)
-                val motionScheme = MaterialTheme.motionScheme
-                val footer = when {
-                    loadingMore -> FeedFooter.Loading
-                    canMore -> if (pagingFailed) FeedFooter.Retry else FeedFooter.More
-                    else -> FeedFooter.End
-                }
-                Box(
-                    modifier = Modifier.animateItem().fillMaxWidth().padding(horizontal = readable).animateContentSize().padding(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    AnimatedContent(
-                        targetState = footer,
-                        transitionSpec = {
-                            (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
-                                .using(SizeTransform(clip = false) { _, _ -> snap() })
-                        },
-                        label = "feedFooter"
-                    ) { shown ->
-                        when (shown) {
-                            FeedFooter.Loading -> LoadingMark(size = 28.dp)
-                            FeedFooter.Retry, FeedFooter.More -> BoldButton(onClick = { viewModel.loadMore(manual = true) }) {
-                                Text(if (shown == FeedFooter.Retry) "Try again" else "Load older posts")
-                            }
-                            // The end of a list says nothing (requests.md point 62).
-                            FeedFooter.End -> Spacer(Modifier.height(0.dp))
-                        }
-                    }
-                }
+                ListFooter(
+                    footer = FeedFooter.of(loadingMore, canMore, pagingFailed),
+                    more = "Load older posts",
+                    onLoadMore = { viewModel.loadMore(manual = true) },
+                    modifier = Modifier.animateItem().padding(horizontal = readable)
+                )
             }
         }
         }
@@ -399,8 +353,4 @@ fun FeedScreen(
 // not ported: FeedScreen (the screen is this file's own; only the post row's takeIf is named here)
 // not ported: onOpenUser (X's post header has one name, the author's)
 internal fun opensAnotherProfile(post: Post, handle: String): Boolean = !post.authorHandle.equals(handle, ignoreCase = true)
-
-// The footer's states, as Frontr's FeedScreen footer (its FeedFooter enum, local to that file).
-// https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/feed/FeedScreen.kt#FeedFooter
-private enum class FeedFooter { Loading, Retry, More, End }
 

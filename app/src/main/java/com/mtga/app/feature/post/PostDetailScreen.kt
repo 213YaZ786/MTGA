@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +65,18 @@ import com.mtga.app.core.link.LinkRouter
 import com.mtga.app.core.link.ShareLink
 import com.mtga.app.core.model.Post
 import com.mtga.app.core.model.PostStats
+import com.mtga.app.core.model.RankingMode
+import com.mtga.app.data.fxtwitter.FxTwitterSource
+import com.mtga.app.data.mute.MutedWordStore
 import com.mtga.app.feature.media.MediaViewer
+import com.mtga.app.ui.component.DropdownMenuGroup
+import com.mtga.app.ui.component.FeedFooter
+import com.mtga.app.ui.component.GlassMenu
+import com.mtga.app.ui.component.ListFooter
+import com.mtga.app.ui.component.MenuPill
+import com.mtga.app.ui.component.MutedPost
+import com.mtga.app.ui.component.SelectableDropdownMenuItem
+import com.mtga.app.ui.glass.LocalGlass
 import com.mtga.app.ui.component.Avatar
 import com.mtga.app.ui.component.ContextLine
 import com.mtga.app.ui.component.LinkCardBlock
@@ -136,7 +148,11 @@ fun PostDetailScreen(
                 onOpenPost = onOpenPost,
                 onRetry = viewModel::retryThread,
                 onVerify = viewModel::verify,
-                shareLink = viewModel.shareLink(post)
+                shareLink = viewModel.shareLink(post),
+                replies = state.replies,
+                onLoadMore = viewModel::loadMore,
+                onSort = { viewModel.refresh(it) },
+                onRetrySort = { viewModel.refresh(state.replies.sort, retry = true) }
             )
             state.missing -> {
                 val error = (state.thread as? ThreadState.Failed)?.error
@@ -185,8 +201,8 @@ internal fun SensitivePost(modifier: Modifier = Modifier) {
  * with no fade at its top, rows running under the status bar (point 76), then the conversation. The frame is the one
  * SearchScreen uses. Ported from
  * https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#PostPage
- * MTGA keeps its hashtags and the bot check a person can pass ([onVerify]).
- * not ported: loadingMore, failedMore and onLoadMore (X's conversation arrives whole, it has no partial of more comments)
+ * MTGA keeps its hashtags and the bot check a person can pass ([onVerify]). Frontr's loadingMore and failedMore are in
+ * [replies], with the order of the replies.
  */
 @Composable
 internal fun PostPage(
@@ -198,7 +214,11 @@ internal fun PostPage(
     onOpenPost: (Post) -> Unit,
     onRetry: () -> Unit,
     onVerify: (AppError.ChallengeRequired) -> Unit,
-    shareLink: String
+    shareLink: String,
+    replies: RepliesUiState = RepliesUiState(),
+    onLoadMore: (Boolean) -> Unit = {},
+    onSort: (RankingMode) -> Unit = {},
+    onRetrySort: () -> Unit = {}
 ) {
     FloatingFrame(
         bottom = navigationBarBottom(),
@@ -216,7 +236,11 @@ internal fun PostPage(
             onOpenPost = onOpenPost,
             onRetry = onRetry,
             onVerify = onVerify,
-            shareLink = shareLink
+            shareLink = shareLink,
+            replies = replies,
+            onLoadMore = onLoadMore,
+            onSort = onSort,
+            onRetrySort = onRetrySort
         )
     }
 }
@@ -236,13 +260,19 @@ internal fun ConversationView(
     onOpenPost: (Post) -> Unit,
     onRetry: () -> Unit,
     onVerify: (AppError.ChallengeRequired) -> Unit,
-    shareLink: String
+    shareLink: String,
+    replies: RepliesUiState = RepliesUiState(),
+    onLoadMore: (Boolean) -> Unit = {},
+    onSort: (RankingMode) -> Unit = {},
+    onRetrySort: () -> Unit = {}
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
     val settings by settingsStore.settings.collectAsState()
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     var viewing by remember { mutableStateOf<Pair<Post, Int>?>(null) }
     val conversation = (thread as? ThreadState.Ready)?.conversation
 
@@ -258,19 +288,34 @@ internal fun ConversationView(
 
     @Composable
     fun ReplyCard(item: Post, modifier: Modifier = Modifier) {
-        PostCard(
-            post = item,
-            onClick = { onOpenPost(item) },
-            onOpenProfile = onOpenProfile,
-            onOpenLink = { uriHandler.openUri(it) },
-            onDownload = { downloader.download(it, item.authorHandle, item) },
-            showStats = settings.showCounts,
-            onOpenMedia = { index -> viewing = item to index },
-            // The post's own page always shows the whole text (requests.md point 82), as Frontr's ReplyCard.
-            // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#ReplyCard
-            limitLines = false,
-            modifier = modifier
-        )
+        // The posts around the one opened fold on a muted word as in the feeds, never the one opened (requests.md point 87).
+        MutedPost(item, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = modifier) {
+            PostCard(
+                post = item,
+                onClick = { onOpenPost(item) },
+                onOpenProfile = onOpenProfile,
+                onOpenLink = { uriHandler.openUri(it) },
+                onDownload = { downloader.download(it, item.authorHandle, item) },
+                showStats = settings.showCounts,
+                onOpenMedia = { index -> viewing = item to index },
+                // The post's own page always shows the whole text (requests.md point 82), as Frontr's ReplyCard.
+                // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/post/PostDetailScreen.kt#ReplyCard
+                limitLines = false,
+                modifier = modifier
+            )
+        }
+    }
+
+    // The next page is asked five rows before the end, as on Home. The count of replies is a key: a short page can leave
+    // the end in sight, and the next one is then due at once.
+    val shouldLoadMore by remember(listState) {
+        derivedStateOf {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            last >= listState.layoutInfo.totalItemsCount - 5
+        }
+    }
+    LaunchedEffect(shouldLoadMore, conversation?.cursor, conversation?.replies?.size, replies.pagingFailed, replies.loading) {
+        if (shouldLoadMore && conversation?.cursor != null) onLoadMore(false)
     }
 
     LazyColumn(
@@ -357,6 +402,7 @@ internal fun ConversationView(
 
             is ThreadState.Ready -> {
                 val chains = thread.conversation.replies
+                val paged = thread.conversation.host == FxTwitterSource.HOST
                 if (chains.isEmpty()) item(key = "noreplies") {
                     Box(Modifier.fillParentMaxHeight(0.5f).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
                         Text(
@@ -367,8 +413,18 @@ internal fun ConversationView(
                         )
                     }
                 } else {
-                    // No "N replies" heading: the count is said once, in the post's row of counts (requests.md point 82,
-                    // Frontr's point 59).
+                    // The heading names the replies and holds their order, never their count: that is said once, in the
+                    // post's row of counts (requests.md points 82 and 86). FxTwitter alone knows an order.
+                    if (paged) item(key = "replies") {
+                        Row(Modifier.fillMaxWidth().padding(end = PageGutter), verticalAlignment = Alignment.CenterVertically) {
+                            SectionLabel("Replies", Modifier.weight(1f))
+                            HeaderDropdown(sort = replies.sort, setSort = onSort)
+                        }
+                    }
+                    // Another order being asked, or refused: said here, over the replies that stay.
+                    if (replies.loading || replies.error != null) item(key = "reorder") {
+                        ListFooter(if (replies.loading) FeedFooter.Loading else FeedFooter.Retry, more = "", onLoadMore = onRetrySort)
+                    }
                     chains.forEachIndexed { chainIndex, chain ->
                         chain.forEachIndexed { index, reply ->
                             item(key = "r$chainIndex-${reply.id}") {
@@ -378,7 +434,14 @@ internal fun ConversationView(
                             }
                         }
                     }
-                    item(key = "more") {
+                    // The profile's footer. A source without pages (Nitter) sends the reader to X for the rest.
+                    if (paged) item(key = "footer") {
+                        ListFooter(
+                            footer = FeedFooter.of(replies.loadingMore, thread.conversation.cursor != null, replies.pagingFailed),
+                            more = "Load more replies",
+                            onLoadMore = { onLoadMore(true) }
+                        )
+                    } else item(key = "more") {
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                             BoldButton(onClick = { LinkRouter.openOutside(context, xUrl(post)) }) {
                                 Text("See all replies on X")
@@ -392,13 +455,41 @@ internal fun ConversationView(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+private fun SectionLabel(text: String, modifier: Modifier = Modifier.padding(top = 16.dp, bottom = 4.dp)) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
+        // On the bare ground: the tint read on every halo, as the kit's EmptyZone titles.
+        color = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary,
+        modifier = modifier.padding(horizontal = PageGutter)
     )
+}
+
+// https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/PostThread/components/HeaderDropdown.tsx#HeaderDropdown
+// Bluesky's thread options: a trigger with the sliders icon and a menu whose sorting rows carry the chosen one. The trigger
+// is the kit's MenuPill, so it says the order it holds. Not taken: "Show replies as" (view, setView: X answers one flat
+// list) and "Oldest replies first" (FxTwitter ranks by likes or recency only).
+/** The order of the replies, picked for this page. */
+@Composable
+private fun HeaderDropdown(sort: RankingMode, setSort: (RankingMode) -> Unit) {
+    val top = RankingMode.LIKES
+    val newest = RankingMode.RECENCY
+    val label = { item: RankingMode -> if (item == top) "Most liked" else "Newest" }
+    var open by remember { mutableStateOf(false) }
+    Box {
+        MenuPill(icon = MtgaIcons.Tune, label = label(sort), expanded = open, onClick = { open = true }, trailingIcon = MtgaIcons.ExpandMore)
+        GlassMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuGroup(index = 0, count = 1) {
+                listOf(top, newest).forEach { item ->
+                    val onPress = {
+                        open = false
+                        setSort(item)
+                    }
+                    SelectableDropdownMenuItem(selected = sort == item, onClick = onPress, text = label(item))
+                }
+            }
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

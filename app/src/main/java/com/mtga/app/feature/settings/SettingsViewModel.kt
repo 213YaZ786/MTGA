@@ -150,6 +150,9 @@ class SettingsViewModel(
 
     fun setGlass(enabled: Boolean) = store.update { it.copy(glass = enabled) }
 
+    // https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/settings/SettingsViewModel.kt#setLeftHanded
+    fun setLeftHanded(enabled: Boolean) = store.update { it.copy(leftHanded = enabled) }
+
     fun setShowCounts(enabled: Boolean) = store.update { it.copy(showCounts = enabled) }
 
     fun setTextScale(scale: Float) = store.update { it.copy(textScale = scale) }

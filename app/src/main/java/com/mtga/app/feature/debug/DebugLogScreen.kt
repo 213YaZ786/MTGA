@@ -26,6 +26,7 @@ import com.mtga.app.ui.component.FloatingFrame
 import com.mtga.app.ui.component.FloatingTop
 import com.mtga.app.ui.component.PageGutter
 import com.mtga.app.ui.component.navigationBarBottom
+import com.mtga.app.ui.glass.LocalGlass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -132,7 +133,7 @@ fun DebugLogScreen(onBack: () -> Unit) {
 
                     // Clear empties the log: the danger reads in the error colour, last of the row.
                     BoldButton(onClick = log::clear) {
-                        Text("Clear", color = MaterialTheme.colorScheme.error)
+                        Text("Clear", color = LocalGlass.current?.errorTint ?: MaterialTheme.colorScheme.error)
                     }
                 }
             }

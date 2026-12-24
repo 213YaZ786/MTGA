@@ -157,6 +157,33 @@ class AccountStore(context: Context) {
         )
     }
 
+    // setFolder above, for what an account hides:
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/accounts/AccountStore.kt#setFolder
+    /** Hides an account's reposts from Home and the notifications, or shows them again. */
+    @Synchronized
+    fun setHideReposts(handle: String, hide: Boolean) {
+        val current = _accounts.value.firstOrNull { it.handle.equals(handle, ignoreCase = true) } ?: return
+        if (current.hideReposts == hide) return
+        persist(
+            _accounts.value.map {
+                if (it.handle.equals(handle, ignoreCase = true)) it.copy(hideReposts = hide) else it
+            }
+        )
+    }
+
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/accounts/AccountStore.kt#setFolder
+    /** The same for its replies to others. */
+    @Synchronized
+    fun setHideReplies(handle: String, hide: Boolean) {
+        val current = _accounts.value.firstOrNull { it.handle.equals(handle, ignoreCase = true) } ?: return
+        if (current.hideReplies == hide) return
+        persist(
+            _accounts.value.map {
+                if (it.handle.equals(handle, ignoreCase = true)) it.copy(hideReplies = hide) else it
+            }
+        )
+    }
+
     /** Deletes a folder. Its accounts go back to Main, nothing is unfollowed. */
     @Synchronized
     fun deleteFolder(name: String) {

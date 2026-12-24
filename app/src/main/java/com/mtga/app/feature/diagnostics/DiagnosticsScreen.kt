@@ -64,6 +64,7 @@ import com.mtga.app.core.common.present
 import com.mtga.app.data.instances.HealthStatus
 import com.mtga.app.data.instances.InstancePool
 import com.mtga.app.ui.component.relativeTime
+import com.mtga.app.ui.glass.LocalGlass
 import com.mtga.app.ui.icon.MtgaIcons
 import org.koin.androidx.compose.koinViewModel
 
@@ -336,7 +337,7 @@ private fun InstanceCard(
                 Text(
                     presentation.headline,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+                    color = LocalGlass.current?.errorTint ?: MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(top = 8.dp)
                 )
                 // An empty explanation draws nothing, as EmptyZone's message.
@@ -522,7 +523,7 @@ private fun ListCard(status: InstancePool.ListStatus, count: Int, onUpdate: () -
                 Text(
                     "Last update failed: " + error.present().headline,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+                    color = LocalGlass.current?.errorTint ?: MaterialTheme.colorScheme.error,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 6.dp)
                 )

@@ -56,7 +56,11 @@ import com.mtga.app.core.model.Post
 import com.mtga.app.data.settings.SettingsStore
 import com.mtga.app.feature.media.MediaViewer
 import com.mtga.app.navigation.LocalReadableInset
+import com.mtga.app.data.mute.MutedWord
+import com.mtga.app.data.mute.MutedWordStore
+import com.mtga.app.ui.component.MutedPost
 import com.mtga.app.ui.component.PostCard
+import com.mtga.app.ui.component.mutedWordsBeside
 import com.mtga.app.ui.icon.MtgaIcons
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -86,6 +90,7 @@ fun SearchScreen(
     val readMarks: ReadMarks = koinInject()
     val readIds by readMarks.read.collectAsState()
     val marksReady by readMarks.readyState.collectAsState()
+    val mutedWords by koinInject<MutedWordStore>().items.collectAsState()
 
     // A tag tapped in a post fills the field once, when nothing is typed yet (the view model outlives a rotation).
     LaunchedEffect(initialQuery) {
@@ -105,7 +110,8 @@ fun SearchScreen(
         onSearchTriggered = viewModel::onSearchTriggered,
         onRemoveItemClick = viewModel::onRemoveItemClick,
         onClearRecentSearches = viewModel::clearRecentSearches,
-        readIds = if (marksReady) readIds else emptySet()
+        readIds = if (marksReady) readIds else emptySet(),
+        mutedWords = mutedWords
     )
 }
 
@@ -128,8 +134,12 @@ internal fun SearchContent(
     onSearchTriggered: (String) -> Unit = {},
     onRemoveItemClick: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
-    readIds: Set<String> = emptySet()
+    readIds: Set<String> = emptySet(),
+    mutedWords: List<MutedWord> = emptyList()
 ) {
+    // A result holding a muted word is folded as in the feeds, except for a muted word the reader typed.
+    val folding = remember(typed, mutedWords) { mutedWordsBeside(typed, mutedWords) }
+    var revealed by remember { mutableStateOf(setOf<String>()) }
     val uriHandler = LocalUriHandler.current
     val focus = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -247,21 +257,24 @@ internal fun SearchContent(
             }
 
             items(state.results, key = { it.id }) { post ->
-                PostCard(
-                    post = post,
-                    read = post.id in readIds,
-                    onClick = {
-                        focus.clearFocus()
-                        onOpenPost(post)
-                    },
-                    onOpenProfile = onOpenProfile,
-                    onOpenLink = { uriHandler.openUri(it) },
-                    onDownload = { onDownload(it, post) },
-                    showStats = showCounts,
-                    onOpenMedia = { index -> viewing = post to index },
-                    marks = typed,
-                    modifier = Modifier.animateItem()
-                )
+                val row = Modifier.animateItem()
+                MutedPost(post, folding, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
+                    PostCard(
+                        post = post,
+                        read = post.id in readIds,
+                        onClick = {
+                            focus.clearFocus()
+                            onOpenPost(post)
+                        },
+                        onOpenProfile = onOpenProfile,
+                        onOpenLink = { uriHandler.openUri(it) },
+                        onDownload = { onDownload(it, post) },
+                        showStats = showCounts,
+                        onOpenMedia = { index -> viewing = post to index },
+                        marks = typed,
+                        modifier = row
+                    )
+                }
             }
         }
     }

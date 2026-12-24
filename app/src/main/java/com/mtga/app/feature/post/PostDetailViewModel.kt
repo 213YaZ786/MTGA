@@ -6,6 +6,7 @@ import com.mtga.app.core.common.AppError
 import com.mtga.app.core.common.Outcome
 import com.mtga.app.core.model.Conversation
 import com.mtga.app.core.model.Post
+import com.mtga.app.core.model.RankingMode
 import com.mtga.app.core.web.ChallengeSolver
 import com.mtga.app.data.cache.FeedCache
 import com.mtga.app.data.repository.FeedRepository
@@ -16,6 +17,7 @@ import com.mtga.app.data.xcom.SyndicationSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 sealed interface ThreadState {
@@ -24,12 +26,27 @@ sealed interface ThreadState {
     data class Failed(val error: AppError) : ThreadState
 }
 
+// A profile's paging state, for the replies under a post:
+// https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/feed/FeedViewModel.kt#FeedUiState
+/**
+ * What the replies are doing: the order picked for this page ([sort]), page one being asked again in it ([loading]) or
+ * refused ([error]) while the replies on screen stay, a further page being read ([loadingMore]) or refused ([pagingFailed]).
+ */
+data class RepliesUiState(
+    val sort: RankingMode = RankingMode.LIKES,
+    val loading: Boolean = false,
+    val loadingMore: Boolean = false,
+    val error: AppError? = null,
+    val pagingFailed: Boolean = false
+)
+
 data class PostDetailUiState(
     val post: Post? = null,
     val lookingUp: Boolean = true,
     val thread: ThreadState = ThreadState.Loading,
     /** X marks the post sensitive: the page says so and shows nothing else (Frontr's PostDetailUiState.sensitive). */
-    val sensitive: Boolean = false
+    val sensitive: Boolean = false,
+    val replies: RepliesUiState = RepliesUiState()
 ) {
     /** Neither the phone nor the server could produce the post. */
     val missing: Boolean get() = post == null && !lookingUp && thread !is ThreadState.Loading
@@ -99,6 +116,8 @@ class PostDetailViewModel(
     fun reload() {
         val id = loadedId ?: return
         loadedId = null
+        pageJob?.cancel()
+        shownRanking = RankingMode.LIKES
         _state.value = PostDetailUiState()
         load(id, hint)
     }
@@ -114,6 +133,78 @@ class PostDetailViewModel(
             val result = solver.solve(error.url, error.host, interactive = true)
             if (result is ChallengeSolver.Result.Cleared) retryThread()
         }
+    }
+
+    /** The order the replies on screen came in: their cursor belongs to it, whatever order is being asked. */
+    private var shownRanking = RankingMode.LIKES
+    private var pageJob: Job? = null
+
+    // The profile's own paging, over a conversation's cursor: one page at a time, a failure waits for "Try again".
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/feed/FeedViewModel.kt#loadMore
+    /** The next page of replies, each post once by its id. A page with nothing new ends the list. */
+    fun loadMore(manual: Boolean = false) {
+        val current = _state.value
+        val replies = current.replies
+        val feed = (current.thread as? ThreadState.Ready)?.conversation ?: return
+        val cursor = feed.cursor ?: return
+        if (replies.loadingMore || replies.loading) return
+        if (replies.pagingFailed && !manual) return
+
+        _state.value = current.copy(replies = replies.copy(loadingMore = true, pagingFailed = false))
+        pageJob = viewModelScope.launch {
+            when (val outcome = repository.loadConversation(current.post?.authorHandle, loadedId ?: return@launch, cursor, shownRanking)) {
+                is Outcome.Success -> {
+                    if (outcome.value.sensitive) return@launch hide(outcome.value)
+                    RecentPosts.remember(outcome.value.copy(main = null))
+                    val before = (listOfNotNull(feed.main) + feed.continuation + feed.replies.flatten()).mapTo(HashSet()) { it.id }
+                    val merged = outcome.value.replies.map { posts -> posts.filter { before.add(it.id) } }.filter { it.isNotEmpty() }
+                    _state.value = _state.value.copy(
+                        thread = ThreadState.Ready(
+                            feed.copy(replies = feed.replies + merged, cursor = outcome.value.cursor.takeIf { merged.isNotEmpty() })
+                        ),
+                        replies = _state.value.replies.copy(loadingMore = false)
+                    )
+                }
+                is Outcome.Failure -> _state.value = _state.value.copy(
+                    replies = _state.value.replies.copy(loadingMore = false, pagingFailed = true)
+                )
+            }
+        }
+    }
+
+    // FeedViewModel's refresh, for the replies alone: what is on screen stays while page one is read again.
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/feed/FeedViewModel.kt#refresh
+    /** Another order for this page's replies, or the refused one again ([retry]). The post and its thread stay as they are. */
+    fun refresh(sort: RankingMode, retry: Boolean = false) {
+        val current = _state.value
+        val feed = (current.thread as? ThreadState.Ready)?.conversation ?: return
+        if (if (retry) current.replies.loading else sort == current.replies.sort) return
+        pageJob?.cancel()
+        // Back to the order still on screen: nothing to ask.
+        val asked = sort != shownRanking
+        _state.value = current.copy(replies = RepliesUiState(sort = sort, loading = asked))
+        if (!asked) return
+        pageJob = viewModelScope.launch {
+            when (val outcome = repository.loadConversation(current.post?.authorHandle, loadedId ?: return@launch, ranking = sort)) {
+                is Outcome.Success -> {
+                    if (outcome.value.sensitive) return@launch hide(outcome.value)
+                    RecentPosts.remember(outcome.value.copy(main = null))
+                    shownRanking = sort
+                    _state.value = _state.value.copy(
+                        thread = ThreadState.Ready(feed.copy(replies = outcome.value.replies, cursor = outcome.value.cursor)),
+                        replies = _state.value.replies.copy(loading = false, loadingMore = false, error = null, pagingFailed = false)
+                    )
+                }
+                is Outcome.Failure -> _state.value = _state.value.copy(
+                    replies = _state.value.replies.copy(loading = false, error = outcome.error)
+                )
+            }
+        }
+    }
+
+    /** A page says the post is sensitive: everything shown goes and the page says so alone (Frontr's PostDetailViewModel). */
+    private fun hide(conversation: Conversation) {
+        _state.value = PostDetailUiState(lookingUp = false, thread = ThreadState.Ready(conversation), sensitive = true)
     }
 
     private suspend fun fetchThread() {
@@ -132,10 +223,7 @@ class PostDetailViewModel(
                 val conversation = outcome.value
                 // FeedRepository.loadConversation empties a sensitive post's conversation: the copy the phone showed
                 // goes with it, and the page says so alone (Frontr's PostDetailViewModel).
-                if (conversation.sensitive) {
-                    _state.value = PostDetailUiState(lookingUp = false, thread = ThreadState.Ready(conversation), sensitive = true)
-                    return
-                }
+                if (conversation.sensitive) return hide(conversation)
                 RecentPosts.remember(conversation)
                 // The post shown may have come from x.com's embed endpoint,
                 // which cuts long posts off at 280 characters. Nitter returns

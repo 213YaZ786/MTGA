@@ -3,7 +3,11 @@ package com.mtga.app.screenshot
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.LayoutDirection
+import com.mtga.app.data.mute.MutedWord
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mtga.app.core.model.Post
 import com.mtga.app.core.model.PostStats
@@ -76,9 +80,19 @@ class SearchScreenshotTest : ScreenshotBase() {
         )
     )
 
+    // Point 87: "museum" folds its post, "artemis" folds none, being what was typed.
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/test/java/com/mtga/app/screenshot/SearchScreenshotTest.kt#SearchScreenshotTest
+    @Test
+    fun muted() = capture("search_muted", phoneOnly = true, interact = {
+        settle()
+        compose.onAllNodesWithText("Muted word", substring = true).assertCountEquals(1)
+        compose.onNodeWithText("Muted word: museum").assertExists()
+    }) { Search("artemis", results, listOf(MutedWord("museum"), MutedWord("artemis"))) }
+
     @Composable
-    private fun Search(typed: String, found: List<Post>) {
+    private fun Search(typed: String, found: List<Post>, mutedWords: List<MutedWord> = emptyList()) {
         SearchContent(
+            mutedWords = mutedWords,
             state = SearchUiState(query = typed, loaded = true, savedCount = 1_204, results = found),
             typed = typed,
             showCounts = true,

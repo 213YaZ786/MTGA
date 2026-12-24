@@ -22,7 +22,9 @@ data class AccountRow(
     val name: String?,
     val avatarUrl: String?,
     val lastPostMillis: Long?,
-    val folder: String = FollowedAccount.MAIN
+    val folder: String = FollowedAccount.MAIN,
+    val hideReposts: Boolean = false,
+    val hideReplies: Boolean = false
 )
 
 /**
@@ -49,7 +51,9 @@ class AccountsViewModel(
                 name = summary?.name ?: account.displayName,
                 avatarUrl = summary?.avatarUrl,
                 lastPostMillis = summary?.lastPostMillis,
-                folder = account.folder
+                folder = account.folder,
+                hideReposts = account.hideReposts,
+                hideReplies = account.hideReplies
             )
         }.sortedBy { (it.name ?: it.handle).lowercase() }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -80,6 +84,13 @@ class AccountsViewModel(
     fun follow(handle: String) {
         store.add(handle)
     }
+
+    // https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/accounts/AccountsViewModel.kt#unfollow
+    fun unfollow(handle: String) = store.remove(handle)
+
+    fun setHideReposts(handle: String, hide: Boolean) = store.setHideReposts(handle, hide)
+
+    fun setHideReplies(handle: String, hide: Boolean) = store.setHideReplies(handle, hide)
 
     /** Every folder, Main first. */
     val folders: StateFlow<List<String>> = store.folders

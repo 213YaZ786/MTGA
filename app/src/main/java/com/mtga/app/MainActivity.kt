@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.activity.compose.LocalActivity
 import com.mtga.app.data.settings.Settings
+import com.mtga.app.ui.component.LocalLeftHanded
 import com.mtga.app.ui.glass.rememberGlassLook
 import com.mtga.app.ui.glass.glassGround
 import com.mtga.app.ui.glass.LocalGlass
@@ -82,7 +83,7 @@ class MainActivity : ComponentActivity() {
  * https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/MainActivity.kt#LinkedOutSurface
  * Text and icons with no colour of their own take the page's text colour, as Material's Surface provides its content
  * colour to what it holds; without it Compose draws them in Material's default black, unreadable by night.
- * [under] and [over] are the hidden check and its status. No Left-handed value is given: MTGA has no such setting.
+ * [under] and [over] are the hidden check and its status. The Left-handed setting reaches every page from here.
  */
 @Composable
 internal fun MtgaSurface(
@@ -125,6 +126,7 @@ internal fun MtgaSurface(
         val look = rememberGlassLook(MaterialTheme.colorScheme, settings.glass, quiet = true)
         CompositionLocalProvider(
             LocalGlass provides look,
+            LocalLeftHanded provides settings.leftHanded,
             LocalContentColor provides MaterialTheme.colorScheme.onBackground
         ) {
             Box(Modifier.fillMaxSize()) {

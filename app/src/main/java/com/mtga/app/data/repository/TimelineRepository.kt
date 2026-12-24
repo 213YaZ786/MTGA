@@ -37,7 +37,9 @@ class TimelineRepository(
         val errors: Map<String, AppError> = emptyMap(),
         val fromCache: Boolean = false,
         val oldestFetchedAtMillis: Long? = null,
-        val canLoadMore: Boolean = false
+        val canLoadMore: Boolean = false,
+        /** Posts [loadMore] brought into the cache, those an account hides included: a page of them is no failure. */
+        val added: Int = 0
     )
 
     /** Null means every account, which is Home with no folder chosen. */
@@ -57,6 +59,22 @@ class TimelineRepository(
         }
     }
 
+    // cached's own lines, the posts passed through each account's tuners (requests.md point 89):
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/repository/TimelineRepository.kt#cached
+    /** What [loaded] feeds show, each without what its own account hides: a repost hidden for one still shows from another. */
+    private fun shown(loaded: List<Feed>): List<Post> =
+        loaded.flatMap { FeedTuner.of(accounts.accounts.value, it.handle).tune(it.posts) }
+
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/repository/TimelineRepository.kt#cached
+    /**
+     * Every stored post of every account, what they hide included: automatic saving keeps one mark for all, and it must
+     * not pass a post it was never given.
+     */
+    suspend fun stored(): List<Post> {
+        val loaded = handlesIn(null).mapNotNull { cache.read(it) }
+        return merge(loaded.flatMap { it.posts })
+    }
+
     /** Instant, offline, no network touched. [folder] as in [handlesIn]. */
     suspend fun cached(folder: String? = null): Merged {
         val handles = handlesIn(folder)
@@ -64,7 +82,7 @@ class TimelineRepository(
 
         val loaded = handles.mapNotNull { cache.read(it) }
         return Merged(
-            posts = merge(loaded.flatMap { it.posts }),
+            posts = merge(shown(loaded)),
             fromCache = true,
             oldestFetchedAtMillis = loaded.minOfOrNull { it.fetchedAtMillis },
             canLoadMore = loaded.any { it.nextCursor != null }
@@ -185,7 +203,7 @@ class TimelineRepository(
         val stored = handlesIn(folder).mapNotNull { cache.read(it) }
 
         Merged(
-            posts = merge(stored.flatMap { it.posts }),
+            posts = merge(shown(stored)),
             errors = errors,
             fromCache = false,
             oldestFetchedAtMillis = oldest,
@@ -218,7 +236,7 @@ class TimelineRepository(
 
         if (blocking.isEmpty()) {
             return@coroutineScope Merged(
-                posts = merge(cached.flatMap { it.posts }),
+                posts = merge(shown(cached)),
                 canLoadMore = false
             )
         }
@@ -239,11 +257,12 @@ class TimelineRepository(
 
         val refreshed = handles.mapNotNull { cache.read(it) }
         Merged(
-            posts = merge(refreshed.flatMap { it.posts }),
+            posts = merge(shown(refreshed)),
             errors = errors,
             fromCache = false,
             oldestFetchedAtMillis = refreshed.minOfOrNull { it.fetchedAtMillis },
-            canLoadMore = refreshed.any { it.nextCursor != null }
+            canLoadMore = refreshed.any { it.nextCursor != null },
+            added = refreshed.sumOf { it.posts.size } - cached.sumOf { it.posts.size }
         )
     }
 

@@ -40,7 +40,12 @@
         <package android:name="com.frontr.app" />
     </queries>
 
+    <!-- intentMatchingFlags as LinkedOut's application: an explicit intent another app sends must match the
+         component's filter (Android 16's Safer Intents); it never applies within the app. The VIEW and SEND
+         filters declare what MainActivity takes.
+         https://github.com/213YaZ786/LinkedOut/blob/main/app/src/main/AndroidManifest.xml#application -->
     <application
+        android:intentMatchingFlags="enforceIntentFilter"
         android:memtagMode="sync"
         android:name=".MtgaApplication"
         android:allowBackup="true"

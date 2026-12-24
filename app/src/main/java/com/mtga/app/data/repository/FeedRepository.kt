@@ -26,6 +26,7 @@ import com.mtga.app.data.xcom.XComSource
 import com.mtga.app.data.fxtwitter.FxTwitterSource
 import com.mtga.app.core.common.writeTextAtomically
 import com.mtga.app.core.model.QuotedPost
+import com.mtga.app.core.model.RankingMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -242,10 +243,11 @@ class FeedRepository(
     /**
      * A post's conversation, never cached: FxTwitter first, which needs only
      * the post's number, then whichever Nitter server is healthy, which also
-     * needs the author ([handle], null when nothing named one).
+     * needs the author ([handle], null when nothing named one). A [cursor] or a [ranking] the reader chose belongs to
+     * FxTwitter alone: Nitter knows neither, so it is never asked with them.
      */
-    suspend fun loadConversation(handle: String?, id: String): Outcome<Conversation> {
-        val outcome = readConversation(handle, id)
+    suspend fun loadConversation(handle: String?, id: String, cursor: String? = null, ranking: RankingMode? = null): Outcome<Conversation> {
+        val outcome = readConversation(handle, id, cursor, ranking)
         if (outcome !is Outcome.Success) return outcome
         val conversation = outcome.value
         // Ported from Frontr's loadConversation (github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/data/repository/FeedRepository.kt#loadConversation):
@@ -271,9 +273,12 @@ class FeedRepository(
 
     // Ported from https://github.com/213YaZ786/MTGA/blob/main/app/src/main/java/com/mtga/app/data/repository/FeedRepository.kt#loadConversation
     // (its body as it was, under this name: loadConversation now leaves out what is marked sensitive).
-    private suspend fun readConversation(handle: String?, id: String): Outcome<Conversation> {
+    private suspend fun readConversation(handle: String?, id: String, cursor: String?, ranking: RankingMode?): Outcome<Conversation> {
         val sources = sources
         var failed: Outcome<Conversation>? = null
+        if (cursor != null || ranking != null) {
+            return if (sources.fxtwitter) fx.conversation(id, cursor, ranking ?: RankingMode.LIKES) else Outcome.Failure(AppError.SourcesOff)
+        }
         if (sources.fxtwitter) {
             val viaFx = fx.conversation(id)
             if (viaFx is Outcome.Success) return viaFx

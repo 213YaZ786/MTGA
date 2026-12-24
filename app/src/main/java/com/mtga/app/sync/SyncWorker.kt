@@ -8,8 +8,10 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.mtga.app.core.model.FollowedAccount
 import com.mtga.app.data.accounts.AccountStore
 import com.mtga.app.data.cache.FeedCache
+import com.mtga.app.data.repository.FeedTuner
 import com.mtga.app.data.repository.TimelineRepository
 import com.mtga.app.data.settings.SettingsStore
 import org.koin.core.context.GlobalContext
@@ -53,7 +55,7 @@ class SyncWorker(
         return runCatching { repository.refresh() }
             .fold(
                 onSuccess = { merged ->
-                    if (watching) announce(cache, handles, before, settings, notifier)
+                    if (watching) announce(cache, accounts.accounts.value, handles, before, settings, notifier)
                     // A partial failure is normal with fragile upstreams and is
                     // not worth a retry storm. The next scheduled run covers it.
                     if (merged.posts.isEmpty() && merged.errors.isNotEmpty()) {
@@ -72,13 +74,15 @@ class SyncWorker(
     /** Never lets a notification problem fail the sync itself. */
     private suspend fun announce(
         cache: FeedCache,
+        followed: List<FollowedAccount>,
         handles: List<String>,
-        before: Map<String, NewPosts.Before>,
+        before:Map<String, NewPosts.Before>,
         settings: SettingsStore,
         notifier: NewPostNotifier
     ) {
         runCatching {
-            val after = handles.associateWith { handle -> cache.read(handle)?.posts.orEmpty() }
+            // What an account hides on Home is not announced either (requests.md point 89).
+            val after = handles.associateWith { handle -> FeedTuner.of(followed, handle).tune(cache.read(handle)?.posts.orEmpty()) }
             val current = settings.current
             val fresh = NewPosts.detect(
                 before = before,

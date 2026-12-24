@@ -111,9 +111,8 @@ import com.mtga.app.core.model.Post
 import com.mtga.app.feature.media.MediaViewer
 import com.mtga.app.ui.component.ChallengePill
 import com.mtga.app.ui.component.PostCard
-import com.mtga.app.ui.component.FoldedPost
+import com.mtga.app.ui.component.MutedPost
 import com.mtga.app.data.mute.MutedWordStore
-import com.mtga.app.data.mute.mutedWordIn
 import com.mtga.app.ui.icon.MtgaIcons
 import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
@@ -529,17 +528,8 @@ fun TimelineScreen(
 
                     items(state.posts, key = { feedItemKey(state.folder.orEmpty(), it.id) }) { post ->
                         // A post holding a muted word is folded until Show is tapped, for this visit to the screen.
-                        val mutedWord = remember(post, mutedWords) {
-                            mutedWordIn(
-                                mutedWords,
-                                listOf(post.text, post.quoted?.text.orEmpty(), post.card?.title.orEmpty(), post.card?.description.orEmpty(), post.authorHandle, post.authorName) + post.links
-                            )
-                        }
-                        if (mutedWord != null && post.id !in revealed) {
-                            Box(Modifier.animateItem()) { FoldedPost(mutedWord, onShow = { revealed = revealed + post.id }) }
-                            return@items
-                        }
-                        PostCard(
+                        val row = Modifier.animateItem()
+                        MutedPost(post, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = row) { PostCard(
                             post = post,
                             // Unknown until the file is read, and unknown
                             // means read: a border flashed on every card for
@@ -556,8 +546,8 @@ fun TimelineScreen(
                             // Posts arrive and merge while the list is on
                             // screen. Animating placement means a card slides
                             // into its row instead of teleporting.
-                            modifier = Modifier.animateItem()
-                        )
+                            modifier = row
+                        ) }
                     }
 
                     item(key = "footer") {

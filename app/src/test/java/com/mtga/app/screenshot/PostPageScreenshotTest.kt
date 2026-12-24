@@ -5,7 +5,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.mtga.app.data.mute.MutedWordStore
+import com.mtga.app.feature.post.RepliesUiState
+import org.koin.core.context.GlobalContext
 import androidx.compose.ui.test.onRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.math.abs
@@ -109,9 +116,13 @@ class PostPageScreenshotTest : ScreenshotBase() {
     private val noneShown = short.copy(stats = PostStats(replies = 0, reposts = 3, likes = 40))
     private val noneReady = ready(noneShown, emptyList(), emptyList(), emptyList())
 
+    // Point 86: the same short page with a further page of replies waiting, being read or refused.
+    private val pagedReady = ThreadState.Ready(shortReady.conversation.copy(cursor = "c2"))
+
     @Composable
-    private fun Page(thread: ThreadState, shown: Post) {
+    private fun Page(thread: ThreadState, shown: Post, replies: RepliesUiState = RepliesUiState()) {
         PostPage(
+            replies = replies,
             listState = rememberLazyListState(),
             post = shown,
             thread = thread,
@@ -180,6 +191,60 @@ class PostPageScreenshotTest : ScreenshotBase() {
             if (abs(c.red - textColour.red) < 0.08f && abs(c.green - textColour.green) < 0.08f && abs(c.blue - textColour.blue) < 0.08f) textPixels++
         }
         assertTrue("text pixels above the status bar's bottom ($textPixels)", textPixels > 0)
+    }
+
+    // Point 86, the page's own states drawn as shortPost and loading above are.
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/test/java/com/mtga/app/screenshot/PostPageScreenshotTest.kt#PostPageScreenshotTest
+    @Test
+    fun repliesMore() = capture("post_replies_more", phoneOnly = true) { Page(pagedReady, short) }
+
+    @Test
+    fun repliesMoreEdge() = captureEdge("post_replies_more") { Page(pagedReady, short) }
+
+    @Test
+    fun repliesFailed() = capture("post_replies_failed", phoneOnly = true) {
+        Page(pagedReady, short, RepliesUiState(pagingFailed = true))
+    }
+
+    @Test
+    fun repliesLoading() {
+        compose.mainClock.autoAdvance = false
+        try {
+            capture("post_replies_loading", phoneOnly = true) { Page(pagedReady, short, RepliesUiState(loadingMore = true)) }
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
+    }
+
+    // The menu of the order is a window of its own, so the screen is captured.
+    @Test
+    fun repliesMenu() = capture("post_replies_menu", interact = {
+        compose.onNodeWithText("Most liked").performClick()
+        compose.waitForIdle()
+    }, window = true, phoneOnly = true) { Page(pagedReady, short) }
+
+    // Point 87: a muted reply folds with Show, the post opened never does although it holds the word.
+    @Test
+    fun replyFolded() {
+        GlobalContext.get().get<MutedWordStore>().addMutedWord("live")
+        GlobalContext.get().get<MutedWordStore>().addMutedWord("liftoff")
+        capture("post_reply_folded", phoneOnly = true, interact = {
+            compose.onAllNodesWithText("Muted word: live").assertCountEquals(1)
+            compose.onAllNodesWithText("Muted word: liftoff").assertCountEquals(0)
+        }) { Page(pagedReady, short) }
+        compose.onNodeWithText("Show").performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Muted word: live").assertCountEquals(0)
+        compose.onNodeWithText("Watched it live with my class, they loved every minute.").assertExists()
+    }
+
+    // Nitter gives no order and no further page: neither the row nor the footer, the way to X instead.
+    @Test
+    fun nitterRepliesKeepTheWayToX() {
+        capture("post_replies_nitter", phoneOnly = true, interact = {
+            compose.onAllNodesWithText("Most liked").assertCountEquals(0)
+            compose.onNodeWithText("See all replies on X").assertExists()
+        }) { Page(ThreadState.Ready(shortReady.conversation.copy(host = "nitter.example")), short) }
     }
 
     @Test

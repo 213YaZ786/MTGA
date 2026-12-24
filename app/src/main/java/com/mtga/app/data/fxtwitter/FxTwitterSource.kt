@@ -7,6 +7,7 @@ import com.mtga.app.core.model.Conversation
 import com.mtga.app.core.model.Feed
 import com.mtga.app.core.model.FxCursor
 import com.mtga.app.core.model.PostKind
+import com.mtga.app.core.model.RankingMode
 import com.mtga.app.core.network.ErrorMapper
 import com.mtga.app.core.network.HostThrottle
 import io.ktor.client.HttpClient
@@ -97,16 +98,27 @@ class FxTwitterSource(
         return FxTwitterParser.profile(body.text, handle)
     }
 
-    /** A post with the posts around it and its replies. */
-    suspend fun conversation(id: String): Outcome<Conversation> = withContext(Dispatchers.IO) {
-        val url = "https://$HOST/2/conversation/$id"
+    // The route's query: ranking_mode (likes when absent) and cursor, the bottom cursor of the page before, URL-encoded.
+    // https://raw.githubusercontent.com/FxEmbed/FxEmbed/main/src/realms/api/routes.ts#conversationV2Route
+    /** A post with the posts around it and a page of its replies in the order [ranking] asks, the first when [cursor] is null. */
+    suspend fun conversation(
+        id: String,
+        cursor: String? = null,
+        ranking: RankingMode = RankingMode.LIKES
+    ): Outcome<Conversation> = withContext(Dispatchers.IO) {
+        val query = listOfNotNull(
+            "ranking_mode=${ranking.query}".takeIf { ranking != RankingMode.LIKES },
+            cursor?.let { "cursor=" + URLEncoder.encode(it, "UTF-8") }
+        )
+        val url = "https://$HOST/2/conversation/$id" + if (query.isEmpty()) "" else query.joinToString("&", prefix = "?")
         when (val read = read(url, RequestLog.Kind.THREAD)) {
             is Read.Failed -> Outcome.Failure(read.error)
             is Read.Body -> FxTwitterParser.conversation(read.text, HOST)
                 ?.let { conversation ->
                     log.record(
                         RequestLog.Kind.THREAD, url, "ok", httpStatus = 200, bodyBytes = read.text.length, durationMillis = read.millis,
-                        detail = "above: ${conversation.ancestors.size} | thread below: ${conversation.continuation.size} | replies: ${conversation.replies.size}"
+                        detail = "above: ${conversation.ancestors.size} | thread below: ${conversation.continuation.size} | replies: ${conversation.replies.size}" +
+                            " | next: ${if (conversation.cursor != null) "yes" else "none"}"
                     )
                     Outcome.Success(conversation)
                 }

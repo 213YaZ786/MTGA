@@ -304,6 +304,15 @@ fun rememberSetupTiles(onFinish: (openAccounts: Boolean) -> Unit): List<SetupTil
             summary = "Open x.com links in MTGA",
             done = xLinksOn, required = false,
             onClick = { openLinkSettings(context) }
+        ),
+        // Off until he is left-handed: the same value as Settings > Appearance, so it is never asked of him as a step left.
+        // https://raw.githubusercontent.com/213YaZ786/LinkedOut/main/app/src/main/java/com/linkedout/app/feature/welcome/WelcomeScreen.kt#rememberSetupTiles
+        SetupTile(
+            id = "leftHanded", name = "Left-handed", title = "Left-handed", icon = SettingsIcons.SwipeLeft,
+            state = if (refresh.leftHanded) "On" else "Off",
+            summary = "Buttons on the left",
+            done = true, required = false,
+            onClick = { settings.update { it.copy(leftHanded = !it.leftHanded) } }
         )
     ) + if (storePresent) emptyList() else listOf(
         // Without Store, the app installs its own updates and Android must allow it.

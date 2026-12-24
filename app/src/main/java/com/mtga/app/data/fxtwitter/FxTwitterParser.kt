@@ -136,7 +136,9 @@ object FxTwitterParser {
             main = main,
             continuation = if (at >= 0) thread.drop(at + 1) else thread.filter { it.publishedAtMillis > main.publishedAtMillis },
             replies = replies.map { listOf(it) },
-            host = host
+            host = host,
+            // The next page of replies, as a timeline page's cursor.
+            cursor = (root["cursor"] as? JsonObject)?.string("bottom")
         )
     }
 
