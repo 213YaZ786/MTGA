@@ -99,7 +99,13 @@ class AccountStore(context: Context) {
             val known = byHandle[key]
             when {
                 known == null -> {
-                    byHandle[key] = FollowedAccount(handle = handle, folder = folderOf(entry), addedAtMillis = now)
+                    byHandle[key] = FollowedAccount(
+                        handle = handle,
+                        folder = folderOf(entry),
+                        addedAtMillis = now,
+                        hideReposts = entry.hideReposts,
+                        hideReplies = entry.hideReplies
+                    )
                     added++
                 }
                 known.folder == FollowedAccount.MAIN && entry.folder != null ->

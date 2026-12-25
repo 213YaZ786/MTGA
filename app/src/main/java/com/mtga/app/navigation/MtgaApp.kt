@@ -186,13 +186,13 @@ private fun MtgaNavHost(navController: NavHostController) {
             // dismissed by the gesture keeps moving the way it started rather
             // than jumping into a different animation halfway.
             enterTransition = {
-                scaleIn(initialScale = 0.94f, animationSpec = motionScheme.defaultSpatialSpec()) +
+                scaleIn(initialScale = 0.92f, animationSpec = motionScheme.defaultSpatialSpec()) +
                     fadeIn(animationSpec = motionScheme.defaultEffectsSpec())
             },
             exitTransition = { fadeOut(animationSpec = motionScheme.defaultEffectsSpec()) },
             popEnterTransition = { fadeIn(animationSpec = motionScheme.defaultEffectsSpec()) },
             popExitTransition = {
-                scaleOut(targetScale = 0.94f, animationSpec = motionScheme.defaultSpatialSpec()) +
+                scaleOut(targetScale = 0.92f, animationSpec = motionScheme.defaultSpatialSpec()) +
                     fadeOut(animationSpec = motionScheme.defaultEffectsSpec())
             },
             modifier = Modifier
@@ -226,6 +226,11 @@ private fun MtgaNavHost(navController: NavHostController) {
                         type = NavType.StringType
                         nullable = true
                         defaultValue = null
+                    },
+                    navArgument("author") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
                     }
                 )
             ) { entry ->
@@ -234,6 +239,7 @@ private fun MtgaNavHost(navController: NavHostController) {
                     SearchScreen(
                         onBack = { navController.popBackStack() },
                         initialQuery = entry.arguments?.getString("q"),
+                        author = entry.arguments?.getString("author"),
                         onOpenProfile = { handle -> navController.navigate(Routes.feed(handle)) },
                         onOpenPost = { post -> navController.navigate(Routes.post(post.id, post.cacheOwner())) }
                     )
@@ -256,6 +262,7 @@ private fun MtgaNavHost(navController: NavHostController) {
                         onBack = { navController.popBackStack() },
                         onOpenDiagnostics = { navController.navigate(Routes.DIAGNOSTICS) },
                         onOpenProfile = { other -> navController.navigate(Routes.feed(other)) },
+                        onOpenSearch = { navController.navigate(Routes.profileSearch(entry.arguments?.getString("handle").orEmpty())) },
                         onOpenPost = { post ->
                             navController.navigate(Routes.post(post.id, entry.arguments?.getString("handle").orEmpty()))
                         }

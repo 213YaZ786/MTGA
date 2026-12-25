@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one folder another app can be given a file from: the picture or film being shared (ShareMedia). -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>

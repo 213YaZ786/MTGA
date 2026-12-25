@@ -13,6 +13,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import android.content.Intent
+import com.mtga.app.core.link.SignedPackages
+import org.robolectric.Shadows.shadowOf
 import com.mtga.app.core.model.Post
 import com.mtga.app.core.model.PostStats
 import com.mtga.app.di.appModule
@@ -94,6 +97,36 @@ class PostHoldMenuScreenshotTest : ScreenshotBase() {
         compose.onAllNodesWithText("Copy text").assertCountEquals(0)
         compose.onNodeWithText("Copy link").assertExists()
     }, window = true, phoneOnly = true) { Card(post.copy(text = "")) }
+
+    // Point 92: Language there, as a debug sister signed as this app is; a post with words offers Translate after Copy
+    // link, one without never does, and the words reach Language. Installed as Frontr's OurReadersCheckTest does:
+    // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/test/java/com/frontr/app/core/link/OurReadersCheckTest.kt#OurReadersCheckTest
+    private fun installLanguage() {
+        SignedPackages.signThisApp(compose.activity, SignedPackages.OURS)
+        SignedPackages.install("com.yaz.language.debug", SignedPackages.OURS)
+        SignedPackages.addProcessText("com.yaz.language.debug")
+    }
+
+    @Test
+    fun translate() {
+        installLanguage()
+        capture("post_hold_translate", interact = {
+            choose("Translate")
+            val sent = shadowOf(compose.activity.application).nextStartedActivity
+            assertEquals(Intent.ACTION_PROCESS_TEXT, sent.action)
+            assertEquals(post.text, sent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT).toString())
+            hold(post.text)
+        }, window = true, phoneOnly = true) { Card(post) }
+    }
+
+    @Test
+    fun noWordsNoTranslate() {
+        installLanguage()
+        capture("post_hold_no_words", interact = {
+            hold("NASA")
+            compose.onAllNodesWithText("Translate").assertCountEquals(0)
+        }, window = true, phoneOnly = true) { Card(post.copy(text = "")) }
+    }
 
     @Test
     fun guide() = capture("guide_left_handed") {

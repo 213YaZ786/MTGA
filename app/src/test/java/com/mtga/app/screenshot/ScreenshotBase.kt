@@ -22,6 +22,7 @@ import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import com.mtga.app.navigation.ReadableScroll
+import com.mtga.app.ui.checkScreen
 import android.os.SystemClock
 import org.junit.Rule
 import org.junit.rules.ExternalResource
@@ -132,6 +133,7 @@ abstract class ScreenshotBase {
                 } else {
                     compose.onRoot().captureRoboImage(path, roborazziOptions = options)
                 }
+                checkScreen(path)
             }
         }
     }
@@ -180,7 +182,8 @@ abstract class ScreenshotBase {
     // https://github.com/takahirom/roborazzi/blob/main/roborazzi-compose/src/main/java/com/github/takahirom/roborazzi/RoborazziCompose.kt#captureRoboImage
     // and the device by qualifiers, as captureMultiDevice
     // https://github.com/android/nowinandroid/blob/main/core/screenshot-testing/src/main/kotlin/com/google/samples/apps/nowinandroid/core/testing/util/ScreenshotHelper.kt#captureMultiDevice
-    protected fun captureEdge(name: String, interact: () -> Unit = {}, body: @Composable () -> Unit) {
+    // [window] as in [capture], for what is drawn in a window of its own.
+    protected fun captureEdge(name: String, interact: () -> Unit = {}, window: Boolean = false, body: @Composable () -> Unit) {
         val savedQualifiers = RuntimeEnvironment.getQualifiers()
         val savedFontScale = RuntimeEnvironment.getFontScale()
         try {
@@ -202,7 +205,9 @@ abstract class ScreenshotBase {
                 }
                 compose.waitForIdle()
                 interact()
-                compose.onRoot().captureRoboImage("src/test/screenshots/${name}_edge_${edge}.png", roborazziOptions = options)
+                val path = "src/test/screenshots/${name}_edge_${edge}.png"
+                if (window) captureScreenRoboImage(path, roborazziOptions = options) else compose.onRoot().captureRoboImage(path, roborazziOptions = options)
+                checkScreen(path)
             }
         } finally {
             RuntimeEnvironment.setQualifiers(savedQualifiers)

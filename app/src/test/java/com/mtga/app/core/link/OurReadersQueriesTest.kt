@@ -38,17 +38,20 @@ class OurReadersQueriesTest {
         return buildSet { for (i in 0 until nodes.length) add((nodes.item(i) as Element).getAttributeNS(ANDROID, "name")) }
     }
 
-    private val others = OurReaders.readers.map { it.packageName }.filter { it != "com.mtga.app" }
+    // Translate, in a post's long press (point 92).
+    private val language = ProcessTextIntentActionsHandler.language.packageName
+
+    private val others =OurReaders.readers.map { it.packageName }.filter { it != "com.mtga.app" }
 
     @Test
-    fun `the release manifest sees Store and the three other readers`() {
+    fun `the release manifest sees Store, Language and the three other readers`() {
         assertEquals(setOf("com.yid.app", "com.linkedout.app", "com.frontr.app"), others.toSet())
-        assertEquals((others + "com.yaz.store").toSet(), queriedPackages("main"))
+        assertEquals((others + "com.yaz.store" + language).toSet(), queriedPackages("main"))
     }
 
     @Test
     fun `the debug manifest sees their debug builds`() {
-        assertEquals((others.map { "$it.debug" } + "com.yaz.store.debug").toSet(), queriedPackages("debug"))
+        assertEquals((others.map { "$it.debug" } + "com.yaz.store.debug" + "$language.debug").toSet(), queriedPackages("debug"))
     }
 
     @Test

@@ -129,7 +129,7 @@ class NightTextTest {
         // Every section of Settings with one of its tiles, opened from its row, then the pages its tiles reach.
         listOf(
             "Appearance" to "Pure black", "Media" to "Autoplay", "Sources" to "FxTwitter", "Reading" to "Keep my place",
-            "Background updates" to "New posts", "Storage" to "Keep posts", "Accounts file" to "Export",
+            "Background updates" to "New posts", "Storage" to "Keep posts", "Backup" to "Restore",
             "Support" to "Activity log", "About" to "Source code"
         ).forEach { (section, sectionTile) ->
             tap(hasText(section))

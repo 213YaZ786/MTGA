@@ -56,6 +56,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import com.materialkolor.blend.Blend
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -63,6 +65,7 @@ import com.mtga.app.core.common.AppError
 import com.mtga.app.core.common.present
 import com.mtga.app.data.instances.HealthStatus
 import com.mtga.app.data.instances.InstancePool
+import com.mtga.app.ui.component.WholeText
 import com.mtga.app.ui.component.relativeTime
 import com.mtga.app.ui.glass.LocalGlass
 import com.mtga.app.ui.icon.MtgaIcons
@@ -260,7 +263,7 @@ private fun OverallBanner(state: DiagnosticsUiState) {
     val ringOn by remember { derivedStateOf { shownState.probing || bezelView.alpha.value > 0f } }
 
     ZoneSurface(
-        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        modifier = Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
         shape = ShapeDefaults.Large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
@@ -323,14 +326,18 @@ private fun InstanceCard(
                 StatusDot(status)
                 // A gap before the switch too, so a long server name never touches it.
                 Column(Modifier.padding(start = 12.dp, end = 12.dp).weight(1f)) {
-                    Text(row.instance.label, style = MaterialTheme.typography.titleMedium)
+                    WholeText(row.instance.label, style = MaterialTheme.typography.titleMedium)
                     Text(
                         statusLine(status, row),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                GlassSwitch(checked = row.instance.enabled, onCheckedChange = onToggle)
+                GlassSwitch(
+                    checked = row.instance.enabled,
+                    onCheckedChange = onToggle,
+                    modifier = Modifier.semantics { contentDescription = row.instance.label }
+                )
             }
 
             if (presentation != null && row.instance.enabled) {

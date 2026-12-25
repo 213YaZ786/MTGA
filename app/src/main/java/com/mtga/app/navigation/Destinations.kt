@@ -23,8 +23,8 @@ object Routes {
     const val DEBUG_LOG = "debuglog"
     const val SEARCH = "search"
 
-    /** Search with a query already typed: the optional [q], as POST_PATTERN has its optional from. */
-    const val SEARCH_PATTERN = "search?q={q}"
+    /** Search with a query already typed (q) or limited to an account's posts (author), both optional, as POST_PATTERN has its from. */
+    const val SEARCH_PATTERN = "search?q={q}&author={author}"
     const val SAVED_MEDIA = "savedmedia"
     const val FOLDERS = "folders"
 
@@ -36,6 +36,13 @@ object Routes {
     /** Search opened on [from], a tag with its # or $, which the route carries percent encoded. */
     fun search(from: String?): String =
         if (from.isNullOrBlank()) "search" else "search?q=${android.net.Uri.encode(from)}"
+
+    /**
+     * Search limited to [name]'s posts (requests.md point 94), Bluesky's ProfileSearch route with its fixed author.
+     * https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/Profile/ProfileSearch.tsx#ProfileSearchScreen
+     * not ported: ProfileSearchScreen (in app/src/main/java/com/mtga/app/feature/search/SearchScreen.kt#SearchScreen)
+     */
+    fun profileSearch(name: String): String = "search?author=${android.net.Uri.encode(name)}"
 
     /** [from] is the account whose cache holds the post, a lookup hint. */
     fun post(id: String, from: String?): String =

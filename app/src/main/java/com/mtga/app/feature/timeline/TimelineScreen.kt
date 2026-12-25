@@ -159,6 +159,7 @@ fun TimelineScreen(
             else -> if (marked.archived.isEmpty()) loaded else loaded.copy(posts = loaded.posts.filterNot { marked.isArchived(it.id) })
         }
     }
+    val motion = MaterialTheme.motionScheme
     val uriHandler = LocalUriHandler.current
     val downloader: MediaDownloader = koinInject()
     val settingsStore: SettingsStore = koinInject()
@@ -331,8 +332,8 @@ fun TimelineScreen(
     val alert: (@Composable () -> Unit) = {
         AnimatedVisibility(
             visible = state.errors.isNotEmpty(),
-            enter = scaleIn() + fadeIn(),
-            exit = scaleOut() + fadeOut()
+            enter = scaleIn(motion.defaultSpatialSpec(), initialScale = 0.8f) + fadeIn(motion.defaultEffectsSpec()),
+            exit = scaleOut(motion.defaultSpatialSpec(), targetScale = 0.8f) + fadeOut(motion.defaultEffectsSpec())
         ) {
             BannerAction(
                 icon = MtgaIcons.Warning,
@@ -498,7 +499,7 @@ fun TimelineScreen(
                         item(key = "all-read") {
                             AllReadState(
                                 onShowRead = { viewModel.setHideRead(feedKey, false) },
-                                modifier = Modifier.fillParentMaxHeight(0.7f).animateItem()
+                                modifier = Modifier.fillParentMaxHeight(0.7f).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                             )
                         }
                     }
@@ -521,14 +522,14 @@ fun TimelineScreen(
                                 message = none.second,
                                 actionLabel = if (none.third) "Open Folders" else null,
                                 onAction = if (none.third) onOpenFolders else null,
-                                modifier = Modifier.fillParentMaxHeight(0.7f).animateItem()
+                                modifier = Modifier.fillParentMaxHeight(0.7f).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                             )
                         }
                     }
 
                     items(state.posts, key = { feedItemKey(state.folder.orEmpty(), it.id) }) { post ->
                         // A post holding a muted word is folded until Show is tapped, for this visit to the screen.
-                        val row = Modifier.animateItem()
+                        val row = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                         MutedPost(post, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = row) { PostCard(
                             post = post,
                             // Unknown until the file is read, and unknown
@@ -554,7 +555,7 @@ fun TimelineScreen(
                         TimelineFooter(
                             state = state,
                             onLoadMore = { viewModel.loadMore(manual = true) },
-                            modifier = Modifier.animateItem()
+                            modifier = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                         )
                     }
                 }
@@ -621,7 +622,7 @@ private fun TimelineFooter(state: TimelineUiState, onLoadMore: () -> Unit, modif
     // The end of a list says nothing and takes no room; the three other states share one height (a mark, a failure with
     // its button, the button), so the list does not jump between them.
     Box(
-        modifier = modifier.fillMaxWidth().animateContentSize(),
+        modifier = modifier.fillMaxWidth().animateContentSize(motionScheme.defaultSpatialSpec()),
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(

@@ -74,6 +74,8 @@ import com.mtga.app.core.model.VerifiedType
 import com.mtga.app.ui.component.VerifiedIcon
 import com.mtga.app.navigation.LocalReadableInset
 import com.mtga.app.ui.component.Avatar
+import com.mtga.app.ui.component.BoldIconButton
+import com.mtga.app.ui.component.LocalLeftHanded
 import com.mtga.app.ui.component.rememberMediaPolicy
 import com.mtga.app.ui.icon.MtgaIcons
 import java.util.Locale
@@ -97,7 +99,7 @@ import java.util.Locale
  * not ported: onPressFollow (the follow runs through onToggleFollow)
  * not ported: onPressUnfollow (the existing Unfollow dialog in FeedScreen asks first)
  * not ported: onRequestHide (moderation, X has no labels)
- * not ported: headerStandardButtons (FollowButton is its one button, a reader has no account for the others)
+ * not ported: headerStandardButtons (FollowButton and Search alone, a reader has no account for the others)
  * not ported: unblockAccount (a reader has no account)
  * not ported: pin (a reader has no account)
  * not ported: pinInitialHash (web page hash)
@@ -116,7 +118,9 @@ internal fun ProfileHeader(
     onToggleFollow: () -> Unit,
     onOpenAvatar: (String) -> Unit,
     onOpenBanner: (String) -> Unit,
-    verified: VerifiedType = VerifiedType.NONE
+    /** Search limited to this account (requests.md point 94). */
+    onOpenSearch: () -> Unit = {},
+    verified: VerifiedType =VerifiedType.NONE
 ) {
     val uriHandler = LocalUriHandler.current
     val hold = rememberMediaPolicy().hold
@@ -164,12 +168,22 @@ internal fun ProfileHeader(
                     Avatar(url = avatar, name = name ?: handle, size = AvatarSize)
                 }
                 // The buttons row: justify_end, px_lg 16, pt_md 12 below the banner.
-                Row(
-                    Modifier.align(Alignment.TopEnd)
-                        .padding(top = ProfileBannerHeight + 8.dp, end = 16.dp + readable),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                // Past the avatar's ring only, and Search on its own line when a big text leaves it no room.
+                val leftHanded = LocalLeftHanded.current
+                FlowRow(
+                    Modifier.align(Alignment.TopEnd).padding(
+                        top = ProfileBannerHeight + 8.dp,
+                        start = AvatarLeft + AvatarSize + AvatarRing * 2 + 8.dp + readable,
+                        end = 16.dp + readable
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
                 ) {
-                    FollowButton(following = isFollowing, onClick = onToggleFollow)
+                    val follow = @Composable { FollowButton(following = isFollowing, onClick = onToggleFollow) }
+                    if (leftHanded) follow()
+                    BoldIconButton(onClick = onOpenSearch) { Icon(MtgaIcons.Search, contentDescription = "Search") }
+                    if (!leftHanded) follow()
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -348,7 +362,7 @@ private fun FollowButton(following: Boolean, onClick: () -> Unit) {
             targetState = following,
             transitionSpec = {
                 (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
-                    .using(SizeTransform(clip = false))
+                    .using(SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> motionScheme.defaultSpatialSpec() }))
             },
             label = "followLabel"
         ) { isFollowing ->

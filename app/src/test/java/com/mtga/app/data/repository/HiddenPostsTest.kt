@@ -133,9 +133,9 @@ class HiddenPostsTest {
     fun `the exported file keeps Squawker's fields alone`() {
         val plain = FollowedAccount("nasa", folder = "Space")
         val folders = listOf(FollowedAccount.MAIN, "Space")
-        assertEquals(
-            SubscriptionCodec.export(listOf(plain), folders, nowMillis = 0),
-            SubscriptionCodec.export(listOf(plain.copy(hideReposts = true, hideReplies = true)), folders, nowMillis = 0)
-        )
+        // Our own choices are under "mtga" alone (point 95), the keys Squawker reads are the same without them.
+        val files = listOf(plain, plain.copy(hideReposts = true, hideReplies = true))
+            .map { SubscriptionCodec.export(listOf(it), folders, nowMillis = 0).substringBefore(",\"mtga\":") }
+        assertEquals(files[0], files[1])
     }
 }

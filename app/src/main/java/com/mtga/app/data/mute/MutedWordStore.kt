@@ -23,7 +23,7 @@ import java.io.IOException
  *
  * https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/src/agent.ts#addMutedWord
  * https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/src/agent.ts#removeMutedWord
- * not ported: addMutedWords, removeMutedWords (the dialog adds and removes one at a time), upsertMutedWords (deprecated),
+ * not ported: removeMutedWords (the dialog removes one at a time), upsertMutedWords (deprecated),
  * updateMutedWord (a word is removed and added again, never renewed), updatePreferences, the TID id and
  * migrateLegacyMutedWordsItems (no account, no legacy list: a word is told by its value)
  *
@@ -57,6 +57,15 @@ class MutedWordStore(parentDirPath: File) {
         if (!match) writeScope()
         return !match
     }
+
+    /**
+     * Add several, a backup's, each by the rules of [addMutedWord]; how many were new. A word whose end has passed is
+     * left out, as [readData] does.
+     * https://raw.githubusercontent.com/bluesky-social/atproto/main/packages/api/src/agent.ts#addMutedWords
+     */
+    fun addMutedWords(newMutedWords: List<MutedWord>): Int = newMutedWords
+        .filter { word -> word.expiresAt == null || word.expiresAt >= System.currentTimeMillis() }
+        .count { word -> addMutedWord(word.value, word.expiresAt, word.targets) }
 
     /** Remove a muted word from the list, told by its value in any letter case. */
     fun removeMutedWord(value: String) {

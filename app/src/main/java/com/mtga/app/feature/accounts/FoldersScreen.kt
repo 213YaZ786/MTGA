@@ -9,8 +9,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -76,6 +78,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import com.mtga.app.ui.glass.LocalGlass
 import com.mtga.app.ui.icon.MtgaIcons
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -333,7 +336,7 @@ private fun FolderBody(
                         },
                         transitionSpec = {
                             (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
-                                .using(SizeTransform(clip = false))
+                                .using(SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> motionScheme.defaultSpatialSpec() }))
                         },
                         label = "folderCount"
                     ) { label ->
@@ -351,7 +354,11 @@ private fun FolderBody(
                 )
             }
 
-            AnimatedVisibility(visible = open) {
+            AnimatedVisibility(
+                visible = open,
+                enter = expandVertically(motionScheme.defaultSpatialSpec()) + fadeIn(motionScheme.defaultEffectsSpec()),
+                exit = shrinkVertically(motionScheme.defaultSpatialSpec()) + fadeOut(motionScheme.defaultEffectsSpec())
+            ) {
                 Column(Modifier.padding(bottom = 8.dp)) {
                     if (rows.isEmpty()) {
                         Text(
@@ -373,7 +380,8 @@ private fun FolderBody(
                             // ends, and a pill's half height radius clipped the avatar at its top left corner.
                             shape = ShapeDefaults.Large,
                             color = Color.Transparent,
-                            contentColor = MaterialTheme.colorScheme.primary
+                            // The zone is clear glass: the ink read over the halos.
+                            contentColor = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary
                         ) {
                             Row(
                                 modifier = Modifier
@@ -404,7 +412,7 @@ private fun FolderBody(
                                     targetState = here,
                                     transitionSpec = {
                                         (fadeIn(motionScheme.defaultEffectsSpec()) togetherWith fadeOut(motionScheme.fastEffectsSpec()))
-                                            .using(SizeTransform(clip = false))
+                                            .using(SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> motionScheme.defaultSpatialSpec() }))
                                     },
                                     label = "filedHere"
                                 ) { isHere ->

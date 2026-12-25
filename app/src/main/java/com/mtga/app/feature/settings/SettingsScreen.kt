@@ -92,7 +92,7 @@ private val SOURCES = SettingsSection("sources", "Sources", SettingsIcons.Dns)
 private val READING = SettingsSection("reading", "Reading", MtgaIcons.Comment)
 private val BACKGROUND = SettingsSection("background", "Background updates", MtgaIcons.Refresh)
 private val STORAGE = SettingsSection("storage", "Storage", MtgaIcons.Folder)
-private val ACCOUNTS_FILE = SettingsSection("accounts", "Accounts file", MtgaIcons.Person)
+private val ACCOUNTS_FILE = SettingsSection("accounts", "Backup", MtgaIcons.Person)
 private val SUPPORT = SettingsSection("support", "Support", MtgaIcons.Pulse)
 private val ABOUT = SettingsSection("about", "About", MtgaIcons.Info)
 private val SECTIONS = listOf(APPEARANCE, MEDIA, SOURCES, READING, BACKGROUND, STORAGE, ACCOUNTS_FILE, SUPPORT, ABOUT)
@@ -222,6 +222,7 @@ fun SettingsScreen(
     val settings by viewModel.settings.collectAsState()
     val mutedStore: MutedWordStore = koinInject()
     val mutedWords by mutedStore.items.collectAsState()
+    val settingsToImport by viewModel.settingsToImport.collectAsState()
     val storageBytes by viewModel.storageBytes.collectAsState()
     val imageCacheBytes by viewModel.imageCacheBytes.collectAsState()
     val offlineBytes by viewModel.offlineBytes.collectAsState()
@@ -447,13 +448,13 @@ fun SettingsScreen(
         ),
         ACCOUNTS_FILE to listOf(
             SettingsActionTile(
-                id = "export", name = "Export", title = "Export accounts", icon = SettingsIcons.Upload,
-                value = "To a file", summary = "Accounts and folders, to a file",
-                onClick = { exporter.launch("mtga-accounts.json") }
+                id = "export", name = "Back up", title = "Back up", icon = SettingsIcons.Upload,
+                value = "To a file", summary = "Accounts, likes, muted words and settings",
+                onClick = { exporter.launch("mtga-backup.json") }
             ),
             SettingsActionTile(
-                id = "import", name = "Import", title = "Import accounts", icon = MtgaIcons.Download,
-                value = "From a file", summary = "An MTGA, Fritter or Squawker export, or handles",
+                id = "import", name = "Restore", title = "Restore", icon = MtgaIcons.Download,
+                value = "From a file", summary = "An MTGA, Fritter or Squawker file, or handles",
                 onClick = { importer.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
             )
         ),
@@ -642,6 +643,16 @@ fun SettingsScreen(
             onDismiss = { dialog = OpenDialog.NONE }
         )
         OpenDialog.NONE -> Unit
+    }
+
+    // A file's settings are used on a yes alone, everything else of it is already in.
+    if (settingsToImport != null) {
+        ZoneAlertDialog(
+            onDismissRequest = viewModel::keepSettings,
+            title = { Text("Use this file's settings?") },
+            confirmButton = { BoldButton(filled = true, onClick = viewModel::importSettings) { Text("Use them") } },
+            dismissButton = { QuietButton(onClick = viewModel::keepSettings) { Text("Keep mine") } }
+        )
     }
 }
 

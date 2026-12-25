@@ -55,10 +55,11 @@ fun ChallengePill(
     LaunchedEffect(challenge) { if (challenge != null) last = challenge }
     val shown = challenge ?: last ?: return
 
+    val motion = MaterialTheme.motionScheme
     AnimatedVisibility(
         visible = challenge != null,
-        enter = fadeIn() + scaleIn(initialScale = 0.85f),
-        exit = fadeOut() + scaleOut(targetScale = 0.85f),
+        enter = fadeIn(motion.defaultEffectsSpec()) + scaleIn(motion.defaultSpatialSpec(), initialScale = 0.8f),
+        exit = fadeOut(motion.defaultEffectsSpec()) + scaleOut(motion.defaultSpatialSpec(), targetScale = 0.8f),
         modifier = modifier
     ) {
         Surface(

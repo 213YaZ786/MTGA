@@ -1,5 +1,6 @@
 package com.mtga.app.screenshot
 
+import android.os.Looper
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -10,7 +11,11 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.mtga.app.data.settings.SettingsStore
 import com.mtga.app.di.appModule
+import androidx.compose.ui.test.onNodeWithText
+import com.mtga.app.data.accounts.SubscriptionCodec
+import com.mtga.app.data.settings.Settings
 import com.mtga.app.feature.settings.SettingsScreen
+import com.mtga.app.feature.settings.SettingsViewModel
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -19,6 +24,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -31,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
  * https://developer.android.com/develop/ui/compose/testing/interactions
  * Koin is started with the app's own module, as the app starts it: the stores are read from an empty files folder,
  * which gives the defaults.
- * Changed from Frontr's: MTGA's sections (Sources, Accounts file and the rest each get their picture) and the Theme
+ * Changed from Frontr's: MTGA's sections (Sources, Backup and the rest each get their picture) and the Theme
  * dialog opened from Appearance's tile, the real ChoiceDialog in its window.
  */
 @RunWith(AndroidJUnit4::class)
@@ -95,7 +101,29 @@ class SettingsScreenshotTest : ScreenshotBase() {
     fun storage() = screen("settings_storage", "Storage")
 
     @Test
-    fun accountsFile() = screen("settings_accounts", "Accounts file")
+    fun accountsFile() = screen("settings_accounts", "Backup")
+
+    // Point 95: a file with other settings than the phone's asks before it uses them, drawn over the real page. The
+    // file is picked by its address, as the app's own import test does:
+    // https://github.com/213YaZ786/MTGA/blob/main/app/src/test/java/com/mtga/app/feature/settings/ImportMessageTest.kt#importText
+    @Test
+    fun restoreDialog() {
+        val file = java.io.File(compose.activity.cacheDir, "backup.json")
+        file.writeText(SubscriptionCodec.export(emptyList(), emptyList(), settings = Settings(pureBlack = true, glass = false)))
+        lateinit var model: SettingsViewModel
+        capture("settings_restore_dialog", window = true, interact = {
+            model.importAccounts(android.net.Uri.fromFile(file))
+            compose.waitUntil(10_000) {
+                shadowOf(Looper.getMainLooper()).idle()
+                model.settingsToImport.value != null
+            }
+            compose.waitForIdle()
+            compose.onNodeWithText("Use this file's settings?").assertExists()
+        }) {
+            model = org.koin.androidx.compose.koinViewModel()
+            SettingsScreen(onOpenDiagnostics = {}, onOpenDebugLog = {}, onOpenWelcome = {}, onOpenSavedMedia = {}, viewModel = model)
+        }
+    }
 
     @Test
     fun support() = screen("settings_support", "Support")

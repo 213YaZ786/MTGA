@@ -70,6 +70,7 @@ import com.mtga.app.core.model.PostKind
 import com.mtga.app.core.model.VerifiedType
 import com.mtga.app.feature.post.colourHashtags
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.mtga.app.ui.glass.LocalGlass
 import com.mtga.app.ui.icon.MtgaIcons
 import android.icu.text.CompactDecimalFormat
 import java.time.Duration
@@ -425,6 +426,8 @@ internal fun VerifiedIcon(verified: VerifiedType, modifier: Modifier = Modifier,
 
 @Composable
 internal fun ContextLine(text: String, icon: ImageVector? = null) {
+    // On the post's page it stands on the bare ground: the ink read over the halos.
+    val ink = LocalGlass.current?.headingTint ?: MaterialTheme.colorScheme.primary
     Row(
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -434,13 +437,13 @@ internal fun ContextLine(text: String, icon: ImageVector? = null) {
                 it,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
-                tint = MaterialTheme.colorScheme.primary
+                tint = ink
             )
         }
         Text(
             text,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary
+            color = ink
         )
     }
 }
@@ -518,7 +521,7 @@ internal fun MediaBlock(post: Post, onDownload: (MediaItem) -> Unit, onOpen: (In
                     AsyncImage(
                         model = source.preview,
                         // The author's description for TalkBack, never drawn: Nitter's genImg alt.
-                        contentDescription = item.altText,
+                        contentDescription = item.altText ?: "Photo".takeIf { item.type == MediaType.PHOTO },
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth().aspectRatio(ratio)
                     )
@@ -673,7 +676,7 @@ internal fun QuoteBlock(
                     } else {
                         AsyncImage(
                             model = photo.previewUrl,
-                            contentDescription = photo.altText,
+                            contentDescription = photo.altText ?: "Photo".takeIf { photo.type == MediaType.PHOTO },
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxWidth().aspectRatio(ratio)
                         )

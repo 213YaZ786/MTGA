@@ -38,6 +38,8 @@
         <package android:name="com.yid.app" />
         <package android:name="com.linkedout.app" />
         <package android:name="com.frontr.app" />
+        <!-- Language, which translates a post from its long press (ProcessTextIntentActionsHandler). -->
+        <package android:name="com.yaz.language" />
     </queries>
 
     <!-- intentMatchingFlags as LinkedOut's application: an explicit intent another app sends must match the
@@ -126,6 +128,17 @@
             android:exported="false"
             android:isolatedProcess="true"
             android:process=":decoder" />
+        <!-- A picture or a saved film handed to another app (ShareMedia): one file at a time, copied to
+             the cache's shared folder, never exported. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.shared"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/shared_paths" />
+        </provider>
 
     </application>
 </manifest>

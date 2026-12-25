@@ -34,6 +34,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.mtga.app.core.link.ProcessTextIntentActionsHandler
 import com.mtga.app.core.model.MediaItem
 import com.mtga.app.core.model.Post
 import com.mtga.app.data.marks.PostMarks
@@ -44,7 +45,7 @@ import org.koin.compose.koinInject
  * A long press on a post opens the suite's long press menu (HoldMenu, SMS's
  * message menu): the post lifts out of the feed over the blurred screen and
  * a pane of glass under it offers like, archive, share, copy text when the
- * post has words, copy link, and save media when the post has some. Likes and archives stay on the phone, see PostMarks. A
+ * post has words, copy link, translate (Language does it), and save media when the post has some. Likes and archives stay on the phone, see PostMarks. A
  * new like plays SparkButton's star over the card once the menu has closed.
  *
  * The post card puts [tracker] on the zone it draws, calls [open] on a long
@@ -76,6 +77,7 @@ class PostActions internal constructor(
 
     fun open() {
         haptics.firm()
+        processText = if (canCopyText) ProcessTextIntentActionsHandler(context) else null
         menuOpen = true
     }
 
@@ -108,7 +110,7 @@ class PostActions internal constructor(
     // not ported: onBlockAuthor, onDeletePost, onHidePost, onLabelReply, onMuteAuthor, onPressPin (platform: public pages without an account)
     // not ported: onPressShowLess, onPressShowMore, onReportMisclassification, onSignIn (platform: public pages without an account)
     // not ported: onToggleQuotePostAttachment, onToggleReplyVisibility, onToggleThreadMute (platform: public pages without an account)
-    // not ported: onPressTranslate, onPressHideTranslation (platform: no translation engine here)
+    // not ported: onPressHideTranslation (platform: the translation shows in Language)
     // not ported: onToggleWordsAndTagsMute (in shared/reader/main/ui/component/MutedWordsDialog.kt.tpl#MutedWordsDialog)
     // not ported: PostMenuItems (in shared/reader/main/ui/component/PostActions.kt.tpl#PostActionsOverlay)
     internal fun onCopyPostText() = setClipboard("Post text", post.text)
@@ -117,6 +119,20 @@ class PostActions internal constructor(
 
     private fun setClipboard(label: String, str: String) {
         context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText(label, str))
+    }
+
+    // Looked up as the menu opens, once: Language may have been installed since the last time.
+    private var processText: ProcessTextIntentActionsHandler? = null
+
+    /** Whether "Translate" has words to send and somewhere to send them, Language or its page in Store. */
+    internal val canTranslate: Boolean get() = processText?.canProcessText == true
+
+    /**
+     * The post's words to Language, by the way Android's selection menu takes.
+     * https://android.googlesource.com/platform/frameworks/base/+/refs/heads/main/core/java/android/widget/Editor.java#fireIntent
+     */
+    internal fun onPressTranslate() {
+        processText?.performAction(post.text)
     }
 
     internal val canSave: Boolean get() = post.media.isNotEmpty()
@@ -152,6 +168,7 @@ fun BoxScope.PostActionsOverlay(actions: PostActions, held: @Composable () -> Un
                 HoldAction(ActionIcons.share, "Share", run = actions::share),
                 if (actions.canCopyText) HoldAction(ActionIcons.ContentCopy, "Copy text", run = actions::onCopyPostText) else null,
                 HoldAction(ActionIcons.Link, "Copy link", run = actions::onCopyLink),
+                if (actions.canTranslate) HoldAction(ActionIcons.Translate, "Translate", run = actions::onPressTranslate) else null,
                 if (actions.canSave) HoldAction(ActionIcons.save, "Save media", run = actions::save) else null
             ),
             onDismiss = { actions.menuOpen = false },
@@ -258,6 +275,20 @@ private object ActionIcons {
             "Q800,530 800,480Q800,430 765,395Q730,360 680,360L560,360Q543,360 531.5,348.5Q520,337 520,320Q520,303 531.5,291.5" +
             "Q543,280 560,280L680,280Q763,280 821.5,338.5Q880,397 880,480Q880,563 821.5,621.5Q763,680 680,680L560,680Z"
         ImageVector.Builder("Link", 24.dp, 24.dp, viewportWidth = 960f, viewportHeight = 960f)
+            .addPath(pathData = PathParser().parsePathString(pathData).toNodes(), fill = SolidColor(Color.White))
+            .build()
+    }
+
+    // https://github.com/google/material-design-icons/blob/master/symbols/android/translate/materialsymbolsrounded/translate_24px.xml
+    val Translate: ImageVector by lazy {
+        val pathData = "M603,758L569,855Q565,866 555,873Q545,880 533,880Q513,880 500.5,863.5Q488,847 496,827L648,425Q653,414 663,407" +
+            "Q673,400 685,400L715,400Q727,400 737,407Q747,414 752,425L904,828Q912,847 900,863.5Q888,880 868,880Q855,880 845.5,873" +
+            "Q836,866 831,854L797,758L603,758ZM362,559L188,732Q177,743 160.5,743.5Q144,744 132,732Q121,721 121,704Q121,687 132,676" +
+            "L306,502Q271,467 242.5,422Q214,377 190,320L274,320Q294,359 314,388Q334,417 362,446Q395,413 430.5,353.5Q466,294 484,240" +
+            "L80,240Q63,240 51.5,228.5Q40,217 40,200Q40,183 51.5,171.5Q63,160 80,160L320,160L320,120Q320,103 331.5,91.5Q343,80 360,80" +
+            "Q377,80 388.5,91.5Q400,103 400,120L400,160L640,160Q657,160 668.5,171.5Q680,183 680,200Q680,217 668.5,228.5Q657,240 640,240" +
+            "L564,240Q543,312 501,388Q459,464 418,504L514,602L484,684L362,559ZM628,688L772,688L700,484L628,688Z"
+        ImageVector.Builder("Translate", 24.dp, 24.dp, viewportWidth = 960f, viewportHeight = 960f)
             .addPath(pathData = PathParser().parsePathString(pathData).toNodes(), fill = SolidColor(Color.White))
             .build()
     }

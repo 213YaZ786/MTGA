@@ -32,6 +32,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import com.mtga.app.R
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -260,7 +262,8 @@ private fun Cell(cell: SavedCell, onOpen: () -> Unit) {
             .aspectRatio(1f)
             .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable(onClick = onOpen),
+            .clickable(onClickLabel = "Open the post", onClick = onOpen)
+            .semantics { contentDescription = if (cell.video) "Video" else "Photo" },
         contentAlignment = Alignment.Center
     ) {
         if (cell.thumb != null) {
@@ -274,7 +277,7 @@ private fun Cell(cell: SavedCell, onOpen: () -> Unit) {
         if (cell.video) {
             Icon(
                 MtgaIcons.Play,
-                contentDescription = "Video",
+                contentDescription = null,
                 tint = if (cell.thumb != null) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(28.dp)
             )

@@ -28,6 +28,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.mtga.app.core.media.MediaSource
+import com.mtga.app.core.media.ShareMedia
 import com.mtga.app.core.media.VideoCache
 import com.mtga.app.core.media.rememberMediaSource
 import org.koin.compose.koinInject
@@ -52,8 +57,8 @@ import androidx.media3.common.MediaItem as PlayableItem
  * controls. Videos play through Media3 ExoPlayer, GIFs loop muted like on X.
  * The download button saves the current attachment.
  *
- * The frame (dialog, pager, close, tap to hide) is the reader kit's
- * MediaViewerFrame; the pages and the download are this app's.
+ * The frame (dialog, pager, close, tap to hide, the description's place) is
+ * the reader kit's MediaViewerFrame; the pages and the download are this app's.
  */
 @Composable
 fun MediaViewer(
@@ -62,7 +67,9 @@ fun MediaViewer(
     media: List<MediaItem>,
     startIndex: Int,
     onDownload: (MediaItem) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** The way to the media's post, for a viewer opened from a grid, where the post itself is not on screen. */
+    onOpenPost: (() -> Unit)? = null
 ) {
     if (media.isEmpty()) return
 
@@ -70,8 +77,13 @@ fun MediaViewer(
         count = media.size,
         startIndex = startIndex,
         onDismiss = onDismiss,
+        leadingActions = {
+            onOpenPost?.let { FloatingRoundButton(icon = MtgaIcons.Comment, label = "Open post", onClick = it) }
+        },
+        // A film's own controls sit at the bottom, so its words stay on the post.
+        description = { current -> media[current].altText.takeIf { media[current].type != MediaType.VIDEO } },
         actions = { current ->
-            FloatingRoundButton(icon = MtgaIcons.Download, label = "Save to Downloads", onClick = { onDownload(media[current]) })
+            ImageMenu(item = media[current], source = rememberMediaSource(postId, current, media[current])) { onDownload(media[current]) }
         }
     ) { index, active, onZoomChanged ->
         val item = media[index]
@@ -101,6 +113,31 @@ fun MediaViewer(
             }
         }
     }
+}
+
+/**
+ * Share and Save for the media in front (requests.md point 93), each its own button where Bluesky's lightbox has them in
+ * a menu. A film or a GIF is shared only from its saved copy, never downloaded for it. A saved copy deleted since: the
+ * picture shown came from the network's cache, so that one is shared.
+ * https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/Lightbox/chrome/ImageMenu.tsx#ImageMenu
+ * https://raw.githubusercontent.com/bluesky-social/social-app/main/src/lib/media/manip.ts#shareImageModal
+ * not ported: shareImageModal (in app/src/main/java/com/mtga/app/core/media/ShareMedia.kt#ShareMedia)
+ */
+@Composable
+private fun ImageMenu(item: MediaItem, source: MediaSource, onPressSave: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val onPressShare: () -> Unit = {
+        scope.launch {
+            val didShare = ShareMedia.shareImageModal(context, source.playback) ||
+                (source.offline && ShareMedia.shareImageModal(context, item.downloadUrl))
+            if (!didShare) Toast.makeText(context, "Not loaded yet", Toast.LENGTH_SHORT).show()
+        }
+    }
+    if (item.type == MediaType.PHOTO || source.offline) {
+        FloatingRoundButton(icon = MtgaIcons.Share, label = "Share", onClick = onPressShare)
+    }
+    FloatingRoundButton(icon = MtgaIcons.Download, label = "Save to Downloads", onClick = onPressSave)
 }
 
 /**

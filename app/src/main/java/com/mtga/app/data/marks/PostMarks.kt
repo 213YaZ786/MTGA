@@ -47,6 +47,21 @@ class PostMarks(context: Context) {
         if (m.isArchived(post.id)) m.copy(archived = m.archived.filterNot { it.id == post.id }) else m.copy(archived = listOf(post) + m.archived)
     }
 
+    /**
+     * A backup's marks put after the ones here in one write, how many were new. Fritter's importData batches an insert
+     * of every saved post of the file, replacing on a conflict; here a post already marked keeps this phone's copy.
+     * https://raw.githubusercontent.com/jonjomckay/fritter/master/lib/import_data_model.dart#importData
+     */
+    fun importData(data: Marks): Int {
+        var batch = 0
+        fun insert(pair: Pair<List<Post>, List<Post>>): List<Post> {
+            val key = pair.first.mapTo(HashSet()) { it.id }
+            return pair.first + pair.second.filter { datum -> key.add(datum.id).also { if (it) batch++ } }
+        }
+        change { database -> Marks(insert(database.liked to data.liked), insert(database.archived to data.archived)) }
+        return batch
+    }
+
     private fun change(transform: (Marks) -> Marks) {
         val next = transform(_marks.value)
         _marks.value = next

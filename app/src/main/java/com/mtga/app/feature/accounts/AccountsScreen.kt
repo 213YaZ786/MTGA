@@ -1,7 +1,6 @@
 package com.mtga.app.feature.accounts
 
 import com.mtga.app.ui.component.GlassSearchField
-import com.mtga.app.ui.component.ZoneSurface
 import com.mtga.app.core.link.LinkCleaner
 import com.mtga.app.R
 import androidx.compose.ui.res.pluralStringResource
@@ -27,8 +26,6 @@ import com.mtga.app.ui.component.FolderSwitch
 import com.mtga.app.ui.component.SearchCapsuleField
 import com.mtga.app.ui.component.GlassMenu
 import com.mtga.app.ui.component.CapsuleMenuOffset
-import com.mtga.app.ui.component.LocalBannerProbe
-import com.mtga.app.ui.component.MenuPill
 import com.mtga.app.ui.component.SelectableDropdownMenuItem
 import com.mtga.app.ui.component.EmptyZone
 import com.mtga.app.ui.component.PageGutter
@@ -37,7 +34,6 @@ import com.mtga.app.navigation.LocalReadableInset
 import com.mtga.app.ui.component.FolderDialog
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.AssistChip
 import com.mtga.app.ui.component.LocalDockPadding
 import androidx.compose.foundation.layout.Arrangement
@@ -52,14 +48,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.ShapeDefaults
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -70,11 +62,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -462,7 +452,7 @@ internal fun AccountCard(
                     if (onFile != null) {
                         AssistChip(
                             onClick = { if (onTap != null) onFile() },
-                            label = { Text(row.folder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            label = { Text(row.folder, modifier = Modifier.padding(vertical = 6.dp)) },
                             leadingIcon = { Icon(MtgaIcons.Folder, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             modifier = Modifier.widthIn(max = 140.dp)
                         )

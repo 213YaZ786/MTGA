@@ -28,9 +28,16 @@ data class SearchUiState(
  * Searches the posts saved on this phone. Works offline and sends nothing
  * anywhere. Every word typed must appear, in any order, in the text, the
  * author's name or handle, or the quoted post.
+ *
+ * With an [author] only that account's own posts are searched and counted (requests.md point 94), Bluesky's
+ * fixedParams, kept apart from what is typed.
  */
 @OptIn(FlowPreview::class)
-class SearchViewModel(private val cache: FeedCache, private val settingsStore: SettingsStore) : ViewModel() {
+class SearchViewModel(
+    private val cache: FeedCache,
+    private val settingsStore: SettingsStore,
+    private val author: String? = null
+) : ViewModel() {
 
     /**
      * The recent searches, the newest first, kept in the app's own settings file and never sent anywhere (point 77):
@@ -88,7 +95,9 @@ class SearchViewModel(private val cache: FeedCache, private val settingsStore: S
     val typed: StateFlow<String> = query
 
     init {
-        viewModelScope.launch { posts.value = cache.allPosts() }
+        viewModelScope.launch {
+            posts.value = cache.allPosts().filter { author == null || it.authorHandle.equals(author, ignoreCase = true) }
+        }
     }
 
     fun setQuery(value: String) {

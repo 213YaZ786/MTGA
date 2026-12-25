@@ -134,9 +134,10 @@ val appModule = module {
     viewModel { DiagnosticsViewModel(get()) }
     viewModel { AccountsViewModel(get(), get(), get()) }
     viewModel { PostDetailViewModel(get(), get(), get(), get(), get(), get()) }
-    viewModel { SearchViewModel(get(), get()) }
+    // The account a search is limited to comes with the screen, or none.
+    viewModel { params -> SearchViewModel(get(), get(), params.getOrNull()) }
     viewModel { FeedViewModel(get(), get(), get(), get()) }
     viewModel { TimelineViewModel(get(), get(), get(), get(), get(), get()) }
-    viewModel { SettingsViewModel(get(), get(), get(), get(), androidContext()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), androidContext(), get(), get()) }
     viewModel { SavedMediaViewModel(get(), androidApplication()) }
 }

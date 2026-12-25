@@ -49,7 +49,7 @@ enum class FeedFooter {
 fun ListFooter(footer: FeedFooter, more: String, onLoadMore: () -> Unit, modifier: Modifier = Modifier) {
     val motionScheme = MaterialTheme.motionScheme
     Box(
-        modifier = modifier.fillMaxWidth().animateContentSize().padding(24.dp),
+        modifier = modifier.fillMaxWidth().animateContentSize(motionScheme.defaultSpatialSpec()).padding(24.dp),
         contentAlignment = Alignment.Center
     ) {
         AnimatedContent(

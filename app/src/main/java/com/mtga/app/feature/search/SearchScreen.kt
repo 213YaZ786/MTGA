@@ -64,12 +64,17 @@ import com.mtga.app.ui.component.mutedWordsBeside
 import com.mtga.app.ui.icon.MtgaIcons
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
+import org.koin.core.parameter.parametersOf
 
 /**
  * Search through every post saved on this phone, instantly and offline.
  * Ported from https://github.com/213YaZ786/Frontr/blob/main/app/src/main/java/com/frontr/app/feature/search/SearchScreen.kt#SearchScreen
  * (requests.md point 72): the bare title and the field pinned, no bar, no arrow, no count line, the typed words marked.
  * MTGA keeps its [initialQuery] (a tapped hashtag or cashtag fills the field once).
+ *
+ * Opened from an account's page it is the same page with a fixed [author] and the account's name in the field, as
+ * Bluesky's ProfileSearch hands its shell fixedParams and an inputPlaceholder (requests.md point 94):
+ * https://raw.githubusercontent.com/bluesky-social/social-app/main/src/screens/Profile/ProfileSearch.tsx#ProfileSearchScreen
  */
 @Composable
 fun SearchScreen(
@@ -78,7 +83,9 @@ fun SearchScreen(
     onOpenProfile: (String) -> Unit,
     /** A query typed when the screen opens, a tapped hashtag or cashtag. */
     initialQuery: String? = null,
-    viewModel: SearchViewModel = koinViewModel()
+    /** The account whose posts alone are searched. */
+    author: String? = null,
+    viewModel: SearchViewModel = koinViewModel { parametersOf(author) }
 ) {
     val state by viewModel.state.collectAsState()
     val typed by viewModel.typed.collectAsState()
@@ -111,7 +118,8 @@ fun SearchScreen(
         onRemoveItemClick = viewModel::onRemoveItemClick,
         onClearRecentSearches = viewModel::clearRecentSearches,
         readIds = if (marksReady) readIds else emptySet(),
-        mutedWords = mutedWords
+        mutedWords = mutedWords,
+        author = author
     )
 }
 
@@ -135,11 +143,13 @@ internal fun SearchContent(
     onRemoveItemClick: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
     readIds: Set<String> = emptySet(),
-    mutedWords: List<MutedWord> = emptyList()
+    mutedWords: List<MutedWord> = emptyList(),
+    author: String? = null
 ) {
     // A result holding a muted word is folded as in the feeds, except for a muted word the reader typed.
     val folding = remember(typed, mutedWords) { mutedWordsBeside(typed, mutedWords) }
     var revealed by remember { mutableStateOf(setOf<String>()) }
+    val motion = MaterialTheme.motionScheme
     val uriHandler = LocalUriHandler.current
     val focus = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
@@ -168,7 +178,9 @@ internal fun SearchContent(
         state.results.isEmpty() -> "No saved post matches"
         else -> null
     }
-    val placeholder = if (state.loaded && state.savedCount > 0) {
+    val placeholder = if (author != null) {
+        "Search @$author"
+    } else if (state.loaded && state.savedCount > 0) {
         pluralStringResource(
             R.plurals.search_saved_posts, state.savedCount,
             java.text.NumberFormat.getIntegerInstance().format(state.savedCount)
@@ -190,8 +202,8 @@ internal fun SearchContent(
                     // Clear fades and widens in once something is typed.
                     AnimatedVisibility(
                         visible = typed.isNotEmpty(),
-                        enter = fadeIn() + expandHorizontally(),
-                        exit = fadeOut() + shrinkHorizontally()
+                        enter = fadeIn(motion.defaultEffectsSpec()) + expandHorizontally(motion.defaultSpatialSpec()),
+                        exit = fadeOut(motion.defaultEffectsSpec()) + shrinkHorizontally(motion.defaultSpatialSpec())
                     ) {
                         IconButton(onClick = { onQueryChange("") }) {
                             Icon(MtgaIcons.Close, contentDescription = "Clear")
@@ -231,7 +243,7 @@ internal fun SearchContent(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(32.dp).animateItem()
+                        modifier = Modifier.fillMaxWidth().padding(32.dp).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                     )
                 }
             }
@@ -251,13 +263,13 @@ internal fun SearchContent(
                             focus.clearFocus()
                         },
                         onRemoveItemClick = onRemoveItemClick,
-                        modifier = Modifier.animateItem()
+                        modifier = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                     )
                 }
             }
 
             items(state.results, key = { it.id }) { post ->
-                val row = Modifier.animateItem()
+                val row = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                 MutedPost(post, folding, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
                     PostCard(
                         post = post,

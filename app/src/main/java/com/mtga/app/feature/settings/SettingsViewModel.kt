@@ -4,10 +4,14 @@ import com.mtga.app.core.update.UpdateMode
 import com.mtga.app.R
 import android.content.Context
 import android.net.Uri
-import java.io.ByteArrayOutputStream
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mtga.app.core.network.isTooLarge
+import com.mtga.app.core.network.readAsBytes
 import com.mtga.app.data.accounts.AccountStore
+import com.mtga.app.data.marks.PostMarks
+import com.mtga.app.data.mute.MutedWordStore
+import kotlinx.serialization.json.JsonObject
 import com.mtga.app.data.accounts.SubscriptionCodec
 import com.mtga.app.data.cache.FeedCache
 import com.mtga.app.data.settings.Settings
@@ -31,7 +35,9 @@ class SettingsViewModel(
     private val cache: FeedCache,
     private val accounts: AccountStore,
     private val offline: OfflineMedia,
-    private val context: Context
+    private val context: Context,
+    private val marks: PostMarks,
+    private val muted: MutedWordStore
 ) : ViewModel() {
 
     /** One line to show after an import or export, then cleared. */
@@ -51,70 +57,89 @@ class SettingsViewModel(
         }
     }
 
-    /** Writes the followed list to a file the reader picked. */
+    /** Writes the backup to a file the reader picked: accounts, folders, likes, archives, muted words, settings. */
     fun exportAccounts(uri: Uri) {
         val list = accounts.accounts.value
         val folders = accounts.folders.value
+        val settings = store.current
         viewModelScope.launch {
-            val text = SubscriptionCodec.export(list, folders)
             val written = withContext(Dispatchers.IO) {
                 runCatching {
+                    val text = SubscriptionCodec.export(list, folders, marks = marks.marks.value, mutedWords = muted.items.value, settings = settings)
                     context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } != null
                 }.getOrDefault(false)
             }
-            _message.value = if (written) {
-                "Exported ${list.size} accounts"
-            } else {
-                "Could not write that file"
-            }
+            _message.value = if (written) "Backup saved" else "Could not write that file"
         }
     }
 
     /**
-     * Follows every account found in a file the reader picked. Accepts
-     * Fritter, Squawker and MTGA exports, or plain text with handles.
+     * Adds all a file the reader picked holds, nothing removed. Accepts
+     * Fritter, Squawker and MTGA exports, or plain text with handles. The
+     * file's settings wait for a yes in [settingsToImport].
+     * https://raw.githubusercontent.com/jonjomckay/fritter/master/lib/settings/_data.dart#L75-L122
+     * not ported: _importFromFile's prefs.fromMap (in app/src/main/java/com/mtga/app/data/accounts/SubscriptionCodec.kt#fromMap)
      */
     fun importAccounts(uri: Uri) {
         viewModelScope.launch {
             val text = withContext(Dispatchers.IO) {
                 runCatching {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        // An account list is a few kilobytes. A huge file is
-                        // not one, and reading it whole would only cost memory.
-                        // readNBytes would be shorter, but needs Android 13.
-                        val out = ByteArrayOutputStream()
-                        val buffer = ByteArray(8 * 1024)
-                        while (out.size() < MAX_IMPORT_BYTES) {
-                            val read = stream.read(buffer)
-                            if (read < 0) break
-                            out.write(buffer, 0, read)
-                        }
-                        String(out.toByteArray())
-                    }
-                }.getOrNull()
+                    context.contentResolver.openInputStream(uri)?.use { stream -> String(readAsBytes(stream, SubscriptionCodec.MAX_BYTES)) }
+                }
             }
-            if (text == null) {
-                _message.value = "Could not read that file"
+            val content = text.getOrNull()
+            if (content == null) {
+                _message.value = if (text.exceptionOrNull()?.isTooLarge() == true) "That file is too big" else "Could not read that file"
                 return@launch
             }
-            val entries = SubscriptionCodec.import(text)
-            // One account or one folder said in the singular (requests.md point 82, Frontr's point 33).
-            // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/settings/SettingsViewModel.kt#importAccounts
-            _message.value = if (entries.isEmpty()) {
-                "No accounts found in that file"
-            } else {
-                val added = accounts.addAll(entries)
-                val already = entries.size - added
-                val folders = entries.mapNotNull { it.folder }.distinct().size
-                context.resources.getQuantityString(R.plurals.followed_new_accounts, added, added.toString()) +
-                    (if (already > 0) ", $already already followed" else "") +
-                    (if (folders > 0) ", in ${context.resources.getQuantityString(R.plurals.folders_count, folders, folders.toString())}" else "")
+            val data = withContext(Dispatchers.Default) {
+                runCatching { SubscriptionCodec.importFromFile(content) }.getOrDefault(SubscriptionCodec.SettingsData())
             }
+            val dataToImport = SubscriptionCodec.fromMap(store.current, data.settings)
+            _settingsToImport.value = data.settings.takeIf { dataToImport != store.current }
+            _message.value = importData(data) ?: if (data.settings.isEmpty()) "No accounts found in that file" else null
         }
     }
 
-    private companion object {
-        const val MAX_IMPORT_BYTES = 2 * 1024 * 1024
+    /** What was added, said in one line; null when the file has settings at most. */
+    private fun importData(data: SubscriptionCodec.SettingsData): String? {
+        val entries = data.userSubscriptions
+        // One account or one folder said in the singular (requests.md point 82, Frontr's point 33).
+        // https://raw.githubusercontent.com/213YaZ786/Frontr/main/app/src/main/java/com/frontr/app/feature/settings/SettingsViewModel.kt#importAccounts
+        val added = accounts.addAll(entries)
+        val already = entries.size - added
+        data.subscriptionGroups.forEach { accounts.createFolder(it) }
+        val folders = (entries.mapNotNull { it.folder } + data.subscriptionGroups).distinctBy { it.lowercase() }.size
+        val posts = marks.importData(data.tweets)
+        val words = muted.addMutedWords(data.mutedWords)
+        val resources = context.resources
+        val more = listOfNotNull(
+            if (folders > 0) resources.getQuantityString(R.plurals.folders_count, folders, folders.toString()) else null,
+            if (posts > 0) resources.getQuantityString(R.plurals.posts_count, posts, posts) else null,
+            if (words > 0) resources.getQuantityString(R.plurals.muted_words, words, words) else null
+        ).joinToString(", ")
+        return when {
+            entries.isNotEmpty() -> resources.getQuantityString(R.plurals.followed_new_accounts, added, added.toString()) +
+                (if (already > 0) ", $already already followed" else "") +
+                (if (folders > 0) ", in $more" else if (more.isNotEmpty()) ", $more" else "")
+            more.isNotEmpty() -> "Restored $more"
+            data.tweets.liked.isNotEmpty() || data.tweets.archived.isNotEmpty() || data.mutedWords.isNotEmpty() -> "Nothing new in that file"
+            else -> null
+        }
+    }
+
+    /** The settings of the file just read, when they differ from this phone's: the page asks before they are used. */
+    private val _settingsToImport = MutableStateFlow<JsonObject?>(null)
+    val settingsToImport: StateFlow<JsonObject?> = _settingsToImport.asStateFlow()
+
+    fun keepSettings() {
+        _settingsToImport.value = null
+    }
+
+    fun importSettings() {
+        val settings = _settingsToImport.value ?: return
+        store.update { SubscriptionCodec.fromMap(it, settings) }
+        _settingsToImport.value = null
     }
 
     val settings: StateFlow<Settings> = store.settings

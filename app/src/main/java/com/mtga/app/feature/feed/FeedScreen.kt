@@ -5,42 +5,34 @@ import com.mtga.app.ui.component.QuietButton
 import androidx.compose.ui.graphics.Color
 import com.mtga.app.ui.component.RejectOnFailure
 import com.mtga.app.ui.component.rememberHaptics
-import com.mtga.app.ui.component.LoadingMark
 import androidx.compose.foundation.layout.navigationBarsPadding
-import com.mtga.app.ui.component.plus
 import com.mtga.app.ui.component.BoldButton
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Spacer
+import com.mtga.app.ui.component.ButtonGap
 import com.mtga.app.ui.component.EmptyZone
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.ShapeDefaults
-import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
-import com.mtga.app.ui.component.rememberMediaPolicy
-import java.util.Locale
+import com.mtga.app.ui.component.LocalSensitiveChecks
+import com.mtga.app.ui.component.PageGutter
+import com.mtga.app.ui.component.mediaGrid
+import com.mtga.app.ui.component.mediaGridColumns
+import com.mtga.app.data.repository.SensitiveChecks
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -52,26 +44,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mtga.app.core.common.solvableChallenge
 import com.mtga.app.navigation.LocalReadableInset
 import com.mtga.app.core.media.MediaDownloader
 import com.mtga.app.data.settings.SettingsStore
 import com.mtga.app.data.read.ReadMarks
-import com.mtga.app.core.model.Feed
 import com.mtga.app.core.model.MediaItem
 import com.mtga.app.core.model.MediaType
 import com.mtga.app.core.model.Post
 import com.mtga.app.core.model.VerifiedType
 import com.mtga.app.feature.media.MediaViewer
-import com.mtga.app.ui.component.Avatar
 import com.mtga.app.ui.component.ChallengePill
 import com.mtga.app.ui.component.PullRevealBox
 import com.mtga.app.ui.component.ErrorPanel
@@ -83,8 +70,6 @@ import com.mtga.app.ui.component.ListFooter
 import com.mtga.app.ui.component.MutedPost
 import com.mtga.app.data.mute.MutedWordStore
 import com.mtga.app.ui.component.rememberInlineTarget
-import com.mtga.app.ui.component.relativeTime
-import com.mtga.app.ui.icon.MtgaIcons
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
@@ -103,10 +88,12 @@ fun FeedScreen(
     onOpenDiagnostics: () -> Unit,
     onOpenPost: (Post) -> Unit,
     onOpenProfile: (String) -> Unit,
+    onOpenSearch: () -> Unit = {},
     viewModel: FeedViewModel = koinViewModel()
 ) {
     val state by viewModel.state.collectAsState()
     val haptics = rememberHaptics()
+    val motion = MaterialTheme.motionScheme
     var confirmUnfollow by remember { mutableStateOf(false) }
     if (confirmUnfollow) {
         ZoneAlertDialog(
@@ -139,6 +126,8 @@ fun FeedScreen(
     // Post id, attachments, start index. The id is what lets the viewer find
     // a saved copy, and it is empty for the avatar, which belongs to no post.
     var viewing by remember { mutableStateOf<Triple<String, List<MediaItem>, Int>?>(null) }
+    // Posts or Media, for as long as the page is open.
+    var showMedia by rememberSaveable { mutableStateOf(false) }
 
     val feed = state.feed
     val name = feed?.displayName?.takeIf { it.isNotBlank() && it != handle }
@@ -153,7 +142,14 @@ fun FeedScreen(
             onDownload = {
                 downloader.download(it, handle, feed?.posts?.firstOrNull { post -> post.id == postId })
             },
-            onDismiss = { viewing = null }
+            onDismiss = { viewing = null },
+            // From the grid the post itself is not on screen, so the viewer leads to it, as Saved media does.
+            onOpenPost = feed?.posts?.firstOrNull { it.id == postId }?.takeIf { showMedia }?.let { post ->
+                {
+                    viewing = null
+                    onOpenPost(post)
+                }
+            }
         )
     }
 
@@ -163,14 +159,24 @@ fun FeedScreen(
     val canMore = state.canLoadMore
     val pagingFailed = state.pagingFailed
     val loadingMore = state.loadingMore
+    val marks = LocalSensitiveChecks.current?.marks?.collectAsState()?.value
+    val medias = remember(shown, mutedWords, revealed, marks) {
+        mediaItemsFromChains(shown, mutedWords, revealed) { marks?.get(it) == SensitiveChecks.Check.SENSITIVE }
+    }
+    val columns = mediaGridColumns(
+        with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() } - LocalReadableInset.current * 2
+    )
 
-    val shouldLoadMore by remember(shown.size) {
+    // In the grid the end is counted in its rows. A page that brings no media does not ask for the next one by itself:
+    // an account of words alone would be read to its end for an empty grid. The footer's button goes on.
+    val rows = if (showMedia) (medias.size + columns - 1) / columns else shown.size
+    val shouldLoadMore by remember(rows) {
         derivedStateOf {
             val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            shown.isNotEmpty() && last >= shown.size - 5
+            rows > 0 && last >= rows - 5
         }
     }
-    LaunchedEffect(shouldLoadMore, canMore, pagingFailed) {
+    LaunchedEffect(shouldLoadMore, canMore, pagingFailed, showMedia, medias.size.takeIf { showMedia }) {
         if (shouldLoadMore) viewModel.loadMore()
     }
 
@@ -192,7 +198,7 @@ fun FeedScreen(
             listState = listState,
             posts = shown,
             keyOf = { it.id },
-            paused = viewing != null
+            paused = viewing != null || showMedia
         )
         // Every load (the first one, a retry, the pull) shows the app's mark over the list, as Home's.
         PullRevealBox(
@@ -260,13 +266,13 @@ fun FeedScreen(
                             ),
                             0
                         )
-                    }
+                    },
+                    onOpenSearch = onOpenSearch
                 )
             }
 
-            // No Replies and Media tabs since 2.9.10. Both were read from
-            // Nitter alone, which barely answers any more, so they showed an
-            // error nearly every time. LinkedOut dropped its own earlier.
+            // Media is what the posts the page holds carry, whatever their source (requests.md point 96). A tab
+            // reading Nitter alone went in 2.9.10: it showed an error nearly every time.
             // The failure as the empty state is drawn: with no post under it, in the middle of the room under the header
             // (EmptyZone's fillParentMaxHeight below), in the page's one gutter; above posts, a block under the header
             // (requests.md point 82, Frontr's point 67).
@@ -278,7 +284,7 @@ fun FeedScreen(
                 item(key = "error") {
                     ErrorPanel(
                         modifier = (if (shown.isEmpty()) Modifier.fillParentMaxHeight(0.5f) else Modifier)
-                            .padding(horizontal = readable).animateItem(),
+                            .padding(horizontal = readable).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec()),
                         error = it,
                         onRetry = viewModel::refresh
                     )
@@ -293,15 +299,41 @@ fun FeedScreen(
                     EmptyZone(
                         title = "No posts yet",
                         message = "Pull down to refresh",
-                        modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = readable).animateItem()
+                        modifier = Modifier.fillParentMaxHeight(0.5f).padding(horizontal = readable).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                     )
                 }
                 return@LazyColumn
             }
 
-            items(shown, key = { it.id }) { post ->
+            item(key = "views") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = readable + PageGutter).padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(ButtonGap, Alignment.CenterHorizontally)
+                ) {
+                    listOf("Posts" to false, "Media" to true).forEach { (label, media) ->
+                        BoldButton(onClick = { showMedia = media }, filled = showMedia == media) {
+                            Text(label, Modifier.semantics { selected = showMedia == media })
+                        }
+                    }
+                }
+            }
+
+            // The account's media as QuaX's media tab, in the page's own list under its header.
+            // https://raw.githubusercontent.com/Teskann/QuaX/master/lib/profile/media_grid/media_grid.dart#MediaGrid
+            if (showMedia) mediaGrid(medias, columns, key = { it.key }, modifier = Modifier.padding(horizontal = readable)) { item ->
+                AccountMediaTile(item, onTap = { viewing = Triple(item.post.id, item.post.media, item.mediaIndex) })
+            }
+            if (showMedia && medias.isEmpty()) item(key = "no media") {
+                EmptyZone(
+                    title = "No media yet",
+                    message = "Pull down to refresh",
+                    modifier = Modifier.fillParentMaxHeight(0.4f).padding(horizontal = readable)
+                )
+            }
+
+            if (!showMedia) items(shown, key = { it.id }) { post ->
                 // A post holding a muted word is folded until Show is tapped, for this visit to the screen.
-                val row = Modifier.padding(horizontal = readable).animateItem()
+                val row = Modifier.padding(horizontal = readable).animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec())
                 MutedPost(post, mutedWords, revealed, onReveal = { revealed = revealed + it }, modifier = row) {
                     PostCard(
                         post = post,
@@ -324,7 +356,7 @@ fun FeedScreen(
                     footer = FeedFooter.of(loadingMore, canMore, pagingFailed),
                     more = "Load older posts",
                     onLoadMore = { viewModel.loadMore(manual = true) },
-                    modifier = Modifier.animateItem().padding(horizontal = readable)
+                    modifier = Modifier.animateItem(motion.defaultEffectsSpec(), motion.defaultSpatialSpec(), motion.defaultEffectsSpec()).padding(horizontal = readable)
                 )
             }
         }

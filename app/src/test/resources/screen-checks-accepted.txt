@@ -1,0 +1,48 @@
+# Findings of the common picture check accepted here, one line each: rule | picture prefix | element prefix | reason
+gutter | * | Banner | a profile's banner runs edge to edge, as on X
+ground | error_panel | no text, no role | the account's banner runs edge to edge, as on X
+ground | account_media | no text, no role | the account's banner runs edge to edge, as on X
+ground | account_search_action | no text, no role | the account's banner runs edge to edge, as on X
+cut | * | @ | a post's author line stays on one line, as Bluesky's PostMeta
+cut | post_card_arabic_quote | الوكالة المغربية لعلوم | a quote's author line stays on one line, as Bluesky's PostMeta
+cut | post_card_show_more | Step 1 of the spacewal | the long post itself, cut on purpose above its Show more
+cut | sensitive_card_checking | 4 | the card goes on past the end of the window, a scroll shows it
+cut | sensitive_card_checking | 2 | the card goes on past the end of the window, a scroll shows it
+cut | sensitive_card_checking | 31 | the card goes on past the end of the window, a scroll shows it
+ground | hide_read_menu_now | no text, no role | the menu's dialog dims the page behind it
+# Drafts drawn in their test before a choice, never the app's page
+contrast | accounts_menu_draft | * | a draft drawn in its test, not the app's page
+ground | accounts_menu_draft | * | a draft drawn in its test, not the app's page
+label | connection_check_ring_draft | * | a draft drawn in its test, not the app's page
+label | scroll_full_screen_draft | * | a draft drawn in its test, not the app's page
+cut | folders_floating_add_draft | * | a draft drawn in its test, not the app's page
+word | folders_floating_add_draft | * | a draft drawn in its test, not the app's page
+ground | guide_media_menu_draft | * | a draft drawn in its test, not the app's page
+gutter | guide_media_menu_draft | * | a draft drawn in its test, not the app's page
+ground | guide_sources_menu_draft | * | a draft drawn in its test, not the app's page
+ground | hide_read_menu_draft | * | a draft drawn in its test, not the app's page
+contrast | home_top_menu_draft | * | a draft drawn in its test, not the app's page
+ground | home_top_menu_draft | * | a draft drawn in its test, not the app's page
+gutter | home_top_menu_draft | * | a draft drawn in its test, not the app's page
+ground | name_field_draft | * | a draft drawn in its test, not the app's page
+contrast | palette_roles_draft | * | a draft drawn in its test, not the app's page
+cut | palette_roles_draft | * | a draft drawn in its test, not the app's page
+ground | palette_roles_draft | * | a draft drawn in its test, not the app's page
+word | palette_roles_draft | * | a draft drawn in its test, not the app's page
+label | post_marks_draft | * | a draft drawn in its test, not the app's page
+contrast | profile_header_draft | * | a draft drawn in its test, not the app's page
+ground | profile_header_draft | * | a draft drawn in its test, not the app's page
+contrast | profile_header_following_draft | * | a draft drawn in its test, not the app's page
+ground | profile_header_following_draft | * | a draft drawn in its test, not the app's page
+contrast | profile_header_long_draft | * | a draft drawn in its test, not the app's page
+cut | profile_header_long_draft | * | a draft drawn in its test, not the app's page
+ground | profile_header_long_draft | * | a draft drawn in its test, not the app's page
+ground | profile_pull_count_draft | * | a draft drawn in its test, not the app's page
+cut | pull_reveal_draft | * | a draft drawn in its test, not the app's page
+word | text_size_small_draft | * | a draft drawn in its test, not the app's page
+contrast | tile_text_size_draft_guide | * | a draft drawn in its test, not the app's page
+word | tile_text_size_draft_guide | * | a draft drawn in its test, not the app's page
+contrast | top_arrangement_draft | * | a draft drawn in its test, not the app's page
+cut | top_arrangement_draft | * | a draft drawn in its test, not the app's page
+ground | top_arrangement_draft | * | a draft drawn in its test, not the app's page
+gutter | top_arrangement_draft | * | a draft drawn in its test, not the app's page
