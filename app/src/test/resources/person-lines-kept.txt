@@ -1,0 +1,3 @@
+# A person's face kept off the kit's ListCapsule: file | part of the call | why | source (https) or "the user, YYYY-MM-DD".
+# A line that matches nothing fails the test (PersonOnCapsuleTest).
+feature/accounts/FoldersScreen.kt | size = 28.dp | an account's row inside its folder's zone, a tap files it there: a capsule would be a second glass on the first | https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/feature/accounts/FoldersScreen.kt#FolderBody

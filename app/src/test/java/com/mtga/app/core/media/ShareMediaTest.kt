@@ -3,6 +3,7 @@ package com.mtga.app.core.media
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
 import android.app.Activity
 import org.robolectric.Robolectric
@@ -20,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 
 /**
  * Point 93, a media handed to the share sheet: its type read from its bytes whatever its name says, a page or a script
@@ -61,6 +63,7 @@ class ShareMediaTest {
 
     @Test
     fun `a saved picture goes to the share sheet with a grant on it alone`() = runBlocking {
+        ReflectionHelpers.getStaticField<MutableMap<*, *>>(FileProvider::class.java, "sCache").clear()
         assertTrue(ShareMedia.shareImageModal(context, file("holiday.gif", jpeg).path))
         val chooser = shadowOf(context.application).nextStartedActivity
         assertEquals(Intent.ACTION_CHOOSER, chooser.action)
@@ -81,6 +84,8 @@ class ShareMediaTest {
 
     @Test
     fun `a file that is no media, or that is gone, is never sent`() = runBlocking {
+        // FileProvider keeps the first test's cache folder: any share after it would fail, whatever the file.
+        ReflectionHelpers.getStaticField<MutableMap<*, *>>(FileProvider::class.java, "sCache").clear()
         assertFalse(ShareMedia.shareImageModal(context, file("photo.jpg", "<html>".toByteArray()).path))
         assertFalse(ShareMedia.shareImageModal(context, File(folder.root, "gone.jpg").path))
         assertNull(shadowOf(context.application).nextStartedActivity)

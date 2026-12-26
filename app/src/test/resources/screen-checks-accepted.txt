@@ -20,6 +20,7 @@ word | folders_floating_add_draft | * | a draft drawn in its test, not the app's
 ground | guide_media_menu_draft | * | a draft drawn in its test, not the app's page
 gutter | guide_media_menu_draft | * | a draft drawn in its test, not the app's page
 ground | guide_sources_menu_draft | * | a draft drawn in its test, not the app's page
+out | guide_sources_menu_draft | DuckDuckGo | a draft drawn in its test, not the app's page
 ground | hide_read_menu_draft | * | a draft drawn in its test, not the app's page
 contrast | home_top_menu_draft | * | a draft drawn in its test, not the app's page
 ground | home_top_menu_draft | * | a draft drawn in its test, not the app's page
@@ -46,3 +47,5 @@ contrast | top_arrangement_draft | * | a draft drawn in its test, not the app's 
 cut | top_arrangement_draft | * | a draft drawn in its test, not the app's page
 ground | top_arrangement_draft | * | a draft drawn in its test, not the app's page
 gutter | top_arrangement_draft | * | a draft drawn in its test, not the app's page
+out | up_button_arrow_draft | N NASA | a draft: its first card drawn cut at the top, no list under it
+out | up_button_new_draft | N NASA | a draft: its first card drawn cut at the top, no list under it

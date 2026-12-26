@@ -4,7 +4,7 @@
 
 Read public X (Twitter) posts on Android, with no account, no tracking and no ads.
 
-## What you can do
+## What it does
 
 - **Follow accounts** without an X account. Your list stays on your phone.
 - **Read everything in one place.** Home shows all the accounts you follow, newest first. Pull down to refresh.
@@ -58,7 +58,7 @@ Open **Settings > Activity log**, tap "Save to Downloads", and attach the file t
 
 To the Nitter maintainers and the people who run its servers. Parts of the approach were inspired by [Nitterium](https://github.com/kaleedtc/Nitterium) (MIT).
 
-Links are checked before they open, after [URLCheck](https://github.com/TrianguloY/URLCheck) (CC BY 4.0). The tracking rules are [ClearURLs](https://github.com/ClearURLs/Rules) (LGPL-3.0), the site names come from the [Public Suffix List](https://publicsuffix.org) (MPL-2.0), the shorteners that Expand opens come from the [URL shorteners list](https://github.com/PeterDaveHello/url-shorteners) by PeterDaveHello (CC BY-SA 4.0).
+Links are checked before they open, after [URLCheck](https://github.com/TrianguloY/URLCheck) (CC BY 4.0). The tracking rules are [ClearURLs](https://github.com/ClearURLs/Rules) (LGPL-3.0), the site names come from the [Public Suffix List](https://publicsuffix.org) (MPL-2.0), the names written in look-alike letters are found by the rules of [Chromium](https://github.com/chromium/chromium) (BSD-3-Clause, Copyright 2017 The Chromium Authors), the shorteners that Expand opens come from the [URL shorteners list](https://github.com/PeterDaveHello/url-shorteners) by PeterDaveHello (CC BY-SA 4.0).
 
 Code is ported from [Feeder](https://github.com/spacecowboy/Feeder) (GPL-3.0), [AntennaPod](https://github.com/AntennaPod/AntennaPod) (GPL-3.0), [SparkButton](https://github.com/connyduck/sparkbutton) (Apache-2.0), [OneBusAway](https://github.com/OneBusAway/onebusaway-android) (Apache-2.0), [Dictionary](https://github.com/rdoeffinger/Dictionary) (Apache-2.0), Android's [storage-samples](https://github.com/android/storage-samples) (Apache-2.0), [Apache Commons IO](https://github.com/apache/commons-io) (Apache-2.0), [Nitter](https://github.com/zedeus/nitter) (AGPL-3.0, its parts keep that licence), [nitter-status](https://github.com/4cuck/nitter-status) (AGPL-3.0, the shape of its public server list is read), [FxEmbed](https://github.com/FxEmbed/FxEmbed) (MIT), [Bluesky](https://github.com/bluesky-social/social-app) (MIT, the order of replies, hidden reposts and replies, copying from a post, the viewer's description and Share, the search inside an account), [Fritter](https://github.com/jonjomckay/fritter) (MIT, the shape of the backup), [QuaX](https://github.com/Teskann/QuaX) (MIT, the Media grid), [Glide](https://github.com/bumptech/glide) (BSD-2-Clause and Apache-2.0, a picture's type read from its bytes), the [Android Open Source Project](https://source.android.com) (Apache-2.0, sending a text to a translator), [LinkedOut](https://github.com/213YaZ786/LinkedOut) (MIT, the account cards and the left-handed layout), [Squawker](https://github.com/j-fbriere/squawker) (MIT), [jsoup](https://github.com/jhy/jsoup) (MIT), [seroval](https://github.com/lxsmnsyc/seroval) (MIT), [DoubleTapPlayerView](https://github.com/vkay94/DoubleTapPlayerView) (MIT, the player's double tap) and [mpv-android](https://github.com/mpv-android/mpv-android) (MIT, the player's brightness and volume drags).
 

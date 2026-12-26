@@ -197,14 +197,24 @@ fun MutedWordsPane(
 // One word with its time left, and the button that removes it.
 // https://raw.githubusercontent.com/bluesky-social/social-app/main/src/components/dialogs/MutedWords.tsx#MutedWordRow
 // not ported: MutedWordRow's Prompt.Basic confirmation, the renew Menu, the "in text & tags" label, the "Excludes users you follow" line
+// Left-handed ([LocalLeftHanded]), the cross is laid before the word, on the thumb's side, as SearchPill's and as
+// FlorisBoard's ImeUi lays its panel before or after the keyboard by OneHandedMode.
+// https://raw.githubusercontent.com/florisboard/florisboard/v0.5.2/app/src/main/kotlin/dev/patrickgold/florisboard/FlorisImeService.kt#ImeUi
+// not ported: ImeUi's keyboard, IME window and OneHandedPanel's sizes (only its rule: an element laid before or
+// after the others of its row by OneHandedMode START or END)
 @Composable
 private fun MutedWordRow(word: MutedWord, left: String, remove: () -> Unit) {
+    val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
+    val cross: @Composable () -> Unit = {
+        BoldIconButton(onClick = remove) { Icon(MutedWordsIcons.Close, contentDescription = "Remove ${word.value}", modifier = Modifier.size(24.dp)) }
+    }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (oneHandedMode == OneHandedMode.START) cross()
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(word.value, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
             Text(left, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
-        BoldIconButton(onClick = remove) { Icon(MutedWordsIcons.Close, contentDescription = "Remove ${word.value}", modifier = Modifier.size(24.dp)) }
+        if (oneHandedMode == OneHandedMode.END) cross()
     }
 }
 

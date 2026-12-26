@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "ground": {"day": "system_accent1_50", "night": "system_neutral1_800"},
+  "layers": [
+    {"png": "mtga_base.png", "sha256": "ac9cdd0e1fa4305e62e615a771a022cb05be45d8f6aa9ad82a9483fc1987ede7", "day": "system_accent1_100", "night": "system_accent1_100"},
+    {"png": "mtga_middle.png", "sha256": "79803d4e3c5078130e59b4c573d3971779209bfea898b860eb4a79db40823893", "day": "system_accent1_300", "night": "system_accent1_300"},
+    {"png": "mtga_tip.png", "sha256": "023a024a9adfcbb52aad8ccee64a8352af447561a82a8f57d2e3d5ebfadf387b", "day": "system_accent1_600", "night": "system_accent1_600"},
+    {"png": "mtga_light.png", "sha256": "5ddc1a5ad6646e5715c5e4be8b81250673f3ef347580659c690f26bf778447b3"}
+  ]
+}

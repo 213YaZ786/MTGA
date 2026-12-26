@@ -2,12 +2,11 @@ New
 An account's page has a Media grid and its own search.
 Translate a post with Language.
 Back up likes, muted words and settings too.
-Picture descriptions in the viewer, and Share.
 Every reply is read in the app, most liked or newest first.
 Mute words on every page. Hide an account's reposts or replies.
 Copy a post's text. Left-handed layout. New background.
 
 Fixes
-No text stays black at night.
+Text and icons read well by day and by night.
 A video with sound pauses your music.
-The double tap's 10 s stays clear of the buttons.
+A link that imitates a known site is flagged.

@@ -13,7 +13,7 @@ import androidx.compose.ui.graphics.vector.PathParser
  * The feather of the launcher icon, drawn the same way in the app: lobes lit
  * like cushions over a gradient from a light base to a deep tip, a light from
  * the upper left, and a tapering shaft set in a faint groove. On the icon's
- * 108 grid; res/drawable/ic_launcher_foreground.xml is made from the same data.
+ * 108 grid; the icon's bitmaps (mtga_base, middle, tip, light) are drawn from the same data.
  */
 internal class FeatherArt {
     val vane = path(VANE)

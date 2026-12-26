@@ -32,11 +32,13 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import kotlin.math.roundToInt
 
 /**
  * An account's media as a grid of squares: [columns] of them, [mediaGridColumns] for the room there is, 2 dp apart, on
@@ -98,23 +100,56 @@ fun MediaGridTile(
             AsyncImage(model = thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }
         if (typeLabel != null) {
-            Icon(
-                PlayArrow,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.background(MaterialTheme.colorScheme.surface, CircleShape).padding(8.dp).size(24.dp)
+            LabelAndIcon(
+                icon = {
+                    Icon(
+                        PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.background(MaterialTheme.colorScheme.surface, CircleShape).padding(8.dp).size(24.dp)
+                    )
+                },
+                label = {
+                    Text(
+                        typeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .padding(4.dp)
+                            .background(MaterialTheme.colorScheme.surface, ShapeDefaults.ExtraSmall)
+                            .padding(horizontal = 4.dp)
+                    )
+                }
             )
-            Text(
-                typeLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(4.dp)
-                    .background(MaterialTheme.colorScheme.surface, ShapeDefaults.ExtraSmall)
-                    .padding(horizontal = 4.dp)
-            )
+        }
+    }
+}
+
+/**
+ * The mark in the middle of the tile, the word in its bottom corner. Where the two do not fit (a narrow tile, a large font)
+ * the word is measured but not placed, as the label of a NavigationBarItem that is not selected: TalkBack still says it.
+ * https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/NavigationBar.kt#placeLabelAndIcon
+ * not ported: the indicator, its ripple and the animated offset (platform: a tile is never selected)
+ */
+@Composable
+private fun LabelAndIcon(icon: @Composable () -> Unit, label: @Composable () -> Unit) {
+    Layout(contents = listOf(icon, label), modifier = Modifier.fillMaxSize()) { (iconMeasurables, labelMeasurables), constraints ->
+        val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val iconPlaceable = iconMeasurables.first().measure(looseConstraints)
+        val labelPlaceable = labelMeasurables.first().measure(looseConstraints)
+        val containerWidth = constraints.maxWidth
+        val height = constraints.maxHeight
+        val iconX = ((containerWidth - iconPlaceable.width) / 2f).roundToInt()
+        val iconY = ((height - iconPlaceable.height) / 2f).roundToInt()
+        val labelX = 0
+        val labelY = height - labelPlaceable.height
+        val alwaysShowLabel = labelX + labelPlaceable.width <= iconX || labelY >= iconY + iconPlaceable.height
+        layout(containerWidth, height) {
+            if (alwaysShowLabel) {
+                labelPlaceable.placeRelative(labelX, labelY)
+            }
+            iconPlaceable.placeRelative(iconX, iconY)
         }
     }
 }

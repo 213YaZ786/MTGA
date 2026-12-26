@@ -49,6 +49,7 @@ import com.mtga.app.data.settings.SettingsStore
 import com.mtga.app.navigation.LocalReadableInset
 import com.mtga.app.ui.component.LocalDockPadding
 import com.mtga.app.ui.component.ScrollUpButton
+import com.mtga.app.ui.component.chosenTint
 import com.mtga.app.ui.component.rememberHaptics
 import com.mtga.app.ui.glass.LocalGlass
 import com.mtga.app.ui.glass.LocalGlassBackdrop
@@ -212,7 +213,11 @@ fun FolderButton(
                     }
                 }
         ) {
-            Icon(folderIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(28.dp))
+            // On the glass the sign reads against the accent wash, not its container (Dialer's MovableDialpadButton).
+            // https://raw.githubusercontent.com/213YaZ786/Dialer/main/app/src/main/java/com/yaz/dialer/navigation/DialerApp.kt#L994-L1001
+            val scheme = MaterialTheme.colorScheme
+            val sign = if (look != null && backdrop != null) chosenTint(look, scheme) else scheme.onPrimaryContainer
+            Icon(folderIcon, contentDescription = null, tint = sign, modifier = Modifier.size(28.dp))
         }
     }
 }
