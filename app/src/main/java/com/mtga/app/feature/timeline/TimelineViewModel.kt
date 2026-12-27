@@ -3,6 +3,7 @@ package com.mtga.app.feature.timeline
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mtga.app.core.common.AppError
+import com.mtga.app.core.common.solvableChallenge
 import com.mtga.app.core.media.AutoMediaDownloader
 import com.mtga.app.core.web.ChallengeSolver
 import com.mtga.app.core.model.FollowedAccount
@@ -34,6 +35,8 @@ data class TimelineUiState(
      * is how a 429 turns into a fifteen minute ban.
      */
     val pagingFailed: Boolean = false,
+    /** A bot check a page further down met: the pill offers it, no alert is raised for that page. */
+    val pagingCheck: AppError.ChallengeRequired? = null,
     /** The folder Home shows, null for every account. */
     val folder: String? = null,
     /** Every folder, Main first. One entry means the reader has made none. */
@@ -212,7 +215,8 @@ class TimelineViewModel(
                 lastUpdatedMillis = cached.oldestFetchedAtMillis,
                 canLoadMore = cached.canLoadMore,
                 errors = errorsIn(_state.value.errors, name),
-                pagingFailed = false
+                pagingFailed = false,
+                pagingCheck = null
             )
             if (_state.value.loading) return@launch
             work.withLock {
@@ -346,7 +350,8 @@ class TimelineViewModel(
             lastUpdatedMillis = lastUpdated,
             canLoadMore = merged.canLoadMore,
             loadingMore = false,
-            pagingFailed = false
+            pagingFailed = false,
+            pagingCheck = null
         )
         // Automatic media saving runs here and nowhere else, so it only ever
         // happens with Home on screen. It always sees every account: it keeps
@@ -417,14 +422,16 @@ class TimelineViewModel(
             try {
                 val before = current.posts.size
                 val merged = repository.loadMore(folder)
-                val failed = merged.errors.isNotEmpty() || (merged.posts.size <= before && merged.added <= 0)
+                // One account's page failing says nothing of Home: the others go on, and the footer alone tells a page
+                // that brought no post at all. The alert is the refresh's.
+                val failed = merged.posts.size <= before && merged.added <= 0
                 if (failed) pagingFailedAtMillis = System.currentTimeMillis()
                 _state.value = _state.value.copy(
                     posts = merged.posts,
                     loadingMore = false,
                     canLoadMore = merged.canLoadMore,
-                    errors = merged.errors.ifEmpty { _state.value.errors },
-                    pagingFailed = failed
+                    pagingFailed = failed,
+                    pagingCheck = merged.errors.values.solvableChallenge()
                 )
             } finally {
                 work.unlock()

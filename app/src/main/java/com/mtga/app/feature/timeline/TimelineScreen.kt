@@ -150,11 +150,11 @@ fun TimelineScreen(
             // Liked and Archived are local views: they never take Home's errors, loading or paging (requests.md point 62).
             LIKED -> loaded.copy(
                 posts = marked.liked.sortedByDescending { it.publishedAtMillis }, folder = LIKED, canLoadMore = false,
-                errors = emptyMap(), loading = false, loadingMore = false, pagingFailed = false
+                errors = emptyMap(), loading = false, loadingMore = false, pagingFailed = false, pagingCheck = null
             )
             ARCHIVED -> loaded.copy(
                 posts = marked.archived.sortedByDescending { it.publishedAtMillis }, folder = ARCHIVED, canLoadMore = false,
-                errors = emptyMap(), loading = false, loadingMore = false, pagingFailed = false
+                errors = emptyMap(), loading = false, loadingMore = false, pagingFailed = false, pagingCheck = null
             )
             else -> if (marked.archived.isEmpty()) loaded else loaded.copy(posts = loaded.posts.filterNot { marked.isArchived(it.id) })
         }
@@ -272,13 +272,17 @@ fun TimelineScreen(
         val groups = if (special == null) 3 else 2
         DropdownMenuGroup(index = 0, count = groups) {
             SelectableDropdownMenuItem(selected = state.folder == null, onClick = { showFeed(null) }, text = "All", count = followed.size)
-            state.folders.forEach { name ->
-                SelectableDropdownMenuItem(
-                    selected = state.folder == name,
-                    onClick = { showFeed(name) },
-                    text = name,
-                    count = followed.count { it.folder == name }
-                )
+            // With Main alone the folder rows would repeat All, so they come with the first folder the reader makes.
+            // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/timeline/TimelineScreen.kt#feedMenu
+            if (state.folders.size > 1) {
+                state.folders.forEach { name ->
+                    SelectableDropdownMenuItem(
+                        selected = state.folder == name,
+                        onClick = { showFeed(name) },
+                        text = name,
+                        count = followed.count { it.folder == name }
+                    )
+                }
             }
         }
         DropdownMenuGroup(index = 1, count = groups) {
@@ -587,7 +591,7 @@ fun TimelineScreen(
         }
 
         ChallengePill(
-            challenge = state.errors.values.solvableChallenge(),
+            challenge = state.errors.values.solvableChallenge() ?: state.pagingCheck,
             onVerify = viewModel::verify,
             modifier = Modifier
                 .align(Alignment.BottomCenter)

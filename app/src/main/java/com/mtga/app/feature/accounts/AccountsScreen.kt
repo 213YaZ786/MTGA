@@ -318,13 +318,18 @@ fun AccountsScreen(
                                                     text = "All",
                                                     count = rows.size
                                                 )
-                                                folders.forEach { name ->
-                                                    SelectableDropdownMenuItem(
-                                                        selected = folder == name,
-                                                        onClick = { chosenFolder = name; foldersOpen = false },
-                                                        text = name,
-                                                        count = rows.count { it.folder == name }
-                                                    )
+                                                // With Main alone the folder row would repeat All, so folders come with the first
+                                                // one the reader makes, as the filing chip does.
+                                                // https://raw.githubusercontent.com/213YaZ786/Yid/main/app/src/main/java/com/yid/app/feature/accounts/AccountsScreen.kt#AccountsScreen
+                                                if (folders.size > 1) {
+                                                    folders.forEach { name ->
+                                                        SelectableDropdownMenuItem(
+                                                            selected = folder == name,
+                                                            onClick = { chosenFolder = name; foldersOpen = false },
+                                                            text = name,
+                                                            count = rows.count { it.folder == name }
+                                                        )
+                                                    }
                                                 }
                                             }
                                             DropdownMenuGroup(index = 1, count = 2) {

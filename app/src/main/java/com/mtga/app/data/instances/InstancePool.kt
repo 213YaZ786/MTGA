@@ -205,12 +205,23 @@ class InstancePool(
     /**
      * Runs [block] against instances in preferred order until one succeeds.
      * Failures are recorded, so a bad instance sinks in the ordering for the
-     * next call instead of being retried first every time.
+     * next call instead of being retried first every time. The instance whose
+     * id is [preferred] comes first, whatever its health.
+     *
+     * [beforeBackedOff] is another way to the same thing, tried once before
+     * the first instance already backed off when the pass began, with the
+     * error the pass would tell by then (null when none was asked): its
+     * success ends the pass, anything else lets it go on.
+     * https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/instances/InstancePool.kt#withInstance
      */
-    suspend fun <T> withInstance(block: suspend (NitterInstance) -> Outcome<T>): Outcome<T> {
+    suspend fun <T> withInstance(
+        preferred: String? = null,
+        beforeBackedOff: (suspend (AppError?) -> Outcome<T>?)? = null,
+        block: suspend (NitterInstance) -> Outcome<T>
+    ): Outcome<T> {
         if (!connectivity.isOnline()) return Outcome.Failure(AppError.Offline)
 
-        var candidates = preferredOrder()
+        var candidates = preferredOrder().sortedByDescending { it.id == preferred }
         if (candidates.isEmpty()) {
             // On a fresh install the list may still be on its way. Waiting a
             // moment for it beats reporting an empty pool.
@@ -219,6 +230,12 @@ class InstancePool(
         }
         if (candidates.isEmpty()) return Outcome.Failure(AppError.NoHealthyInstance(emptyList()))
 
+        // Read once: an instance that fails during this pass is backed off
+        // for the next one.
+        val now = System.currentTimeMillis()
+        val backedOff = candidates.filter { _health.value[it.id]?.isBackedOff(now) == true }.mapTo(HashSet()) { it.id }
+        var otherWay = beforeBackedOff
+
         val tried = mutableListOf<String>()
         var lastError: AppError? = null
         var notFoundVotes = 0
@@ -226,7 +243,24 @@ class InstancePool(
         var notFound: AppError? = null
         var passableCheck: AppError.ChallengeRequired? = null
 
+        // "Not found" is only believed when every instance that actually
+        // answered agrees. A Nitter instance with a broken upstream session
+        // returns 404 for perfectly real accounts, and one dead host must not
+        // be able to veto the whole pool.
+        fun told(): AppError? = when {
+            tried.isEmpty() -> null
+            notFound != null && notFoundVotes == answered && answered > 0 -> notFound
+            else -> passableCheck
+                ?: lastError?.takeUnless { it is AppError.AccountNotFound || it is AppError.PostUnavailable }
+                ?: AppError.NoHealthyInstance(tried.toList())
+        }
+
         for (instance in candidates) {
+            if (instance.id in backedOff) {
+                val outcome = otherWay?.invoke(told())
+                otherWay = null
+                if (outcome is Outcome.Success) return outcome
+            }
             tried += instance.host
             when (val outcome = block(instance)) {
                 is Outcome.Success -> {
@@ -263,19 +297,7 @@ class InstancePool(
             }
         }
 
-        // "Not found" is only believed when every instance that actually
-        // answered agrees. A Nitter instance with a broken upstream session
-        // returns 404 for perfectly real accounts, and one dead host must not
-        // be able to veto the whole pool.
-        if (notFound != null && notFoundVotes == answered && answered > 0) {
-            return Outcome.Failure(notFound)
-        }
-
-        return Outcome.Failure(
-            passableCheck
-                ?: lastError?.takeUnless { it is AppError.AccountNotFound || it is AppError.PostUnavailable }
-                ?: AppError.NoHealthyInstance(tried)
-        )
+        return Outcome.Failure(told() ?: AppError.NoHealthyInstance(tried))
     }
 
     /** Did the instance actually respond, as opposed to failing in transport. */

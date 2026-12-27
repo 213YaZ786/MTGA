@@ -6,9 +6,15 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CoroutineScope
 import com.mtga.app.core.common.writeTextAtomically
 import android.content.Context
+import android.os.SystemClock
+import com.mtga.app.core.common.AppError
 import com.mtga.app.core.common.Outcome
+import com.mtga.app.core.common.errorOrNull
+import com.mtga.app.core.common.map
+import com.mtga.app.core.common.valueOrNull
 import com.mtga.app.core.debug.RequestLog
 import com.mtga.app.core.model.ArchiveCursor
+import com.mtga.app.core.network.ErrorMapper
 import com.mtga.app.core.network.SingleFlight
 import com.mtga.app.core.model.Feed
 import com.mtga.app.core.model.Post
@@ -58,17 +64,36 @@ class ArchiveSource(
     /** [asked] names the lists the lookup asked, [ARCHIVE] and [DUCKDUCKGO]. */
     private class Known(val atMillis: Long, val ids: List<Long>, val asked: Set<String>)
 
+    // Known's ids and its time, each with the error that Paging's LoadResult keeps apart from a page:
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/archive/ArchiveSource.kt#Known
+    // https://raw.githubusercontent.com/androidx/androidx/androidx-main/paging/paging-common/src/commonMain/kotlin/androidx/paging/PagingSource.kt#Error
+    /**
+     * What a lookup gives: the ids, newest first, and [error] when the archive
+     * did not answer whole. The [ids] are then what DuckDuckGo and an older
+     * lookup know, and their last one is not the account's end.
+     */
+    private class Found(val ids: List<Long>, val error: AppError? = null)
+
+    /** A lookup not kept for the day, at [atMillis] of the clock since boot: it failed, or no list [asked] knows a post. */
+    private class Failed(val atMillis: Long, val found: Found, val asked: Set<String>)
+
     private val known = ConcurrentHashMap<String, Known>()
-    private val failedAt = ConcurrentHashMap<String, Long>()
+    private val failedAt = ConcurrentHashMap<String, Failed>()
     /**
      * Ids X's CDN said are gone (deleted, withheld, age restricted), per
      * account: never asked again. Before 2.15.0 the same five deleted posts
      * were read again at every refresh.
      */
     private val gone = ConcurrentHashMap<String, MutableSet<Long>>()
+    /**
+     * Ids FxTwitter answered 404 for on every try while X's CDN refused: left
+     * out until the app starts again, never written, since its 404s come in
+     * bursts.
+     */
+    private val notFound = java.util.Collections.newSetFromMap(ConcurrentHashMap<Long, Boolean>())
     private val reading = Semaphore(PARALLEL)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val flight = SingleFlight<String, List<Long>>(scope)
+    private val flight = SingleFlight<String, Found>(scope)
     private val folder = File(context.filesDir, "archive").apply { mkdirs() }
 
     /**
@@ -81,37 +106,71 @@ class ArchiveSource(
         scope.launch { runCatching { ids(handle) } }
     }
 
-    /** A page of the account's posts older than [below], and where the next starts. */
-    suspend fun page(handle: String, below: Long): Outcome<Feed> = withContext(Dispatchers.IO) {
-        val ids = ids(handle)
+    /**
+     * A page of the account's posts older than [below], those the phone holds
+     * ([held]) left out, and where the next starts. A failure when the archive
+     * did not answer and nothing older is known, or when no post could be
+     * read: the caller's cursor stays, and the same page is asked again later,
+     * as Paging keeps an error apart from a page without a next key:
+     * https://raw.githubusercontent.com/androidx/androidx/androidx-main/paging/paging-common/src/commonMain/kotlin/androidx/paging/PagingSource.kt#LoadResult
+     *
+     * Posts marked sensitive are given, for the caller to leave out and to
+     * know, and do not fill a page.
+     */
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/archive/ArchiveSource.kt#page
+    suspend fun page(handle: String, below: Long, held: Set<String> = emptySet()): Outcome<Feed> = withContext(Dispatchers.IO) {
+        val found = ids(handle)
+        val ids = found.ids
         val dropped = goneFor(handle)
         var cursor = below
-        // A batch where every post is gone (deleted, age restricted) is not
-        // the end: the next batch is tried, a few times at most.
+        val read = mutableListOf<Post>()
+        var asked = 0
+        var failed = 0
+        val unread = AppError.InstanceError(SyndicationSource.HOST, 0)
+        // A batch where every post is gone (deleted, age restricted),
+        // sensitive or unread is not the end: the next batch is tried, a few
+        // times at most.
         repeat(EMPTY_BATCHES_TRIED) {
-            val batch = ids.filter { it < cursor && it !in dropped }.take(PAGE)
+            val batch = ids.filter { it < cursor && it !in dropped && it !in notFound && it.toString() !in held }.take(PAGE)
             if (batch.isEmpty()) {
                 log.record(
                     RequestLog.Kind.PAGE, "archive/$handle",
-                    if (ids.isEmpty()) "archive: no post ids known for this account" else "archive: nothing older known, the end",
+                    when {
+                        found.error != null -> "archive: it did not answer, asked again later"
+                        failed > 0 -> "archive: the last posts could not be read, asked again later"
+                        ids.isEmpty() -> "archive: no post ids known for this account"
+                        else -> "archive: nothing older known, the end"
+                    },
                     detail = "below ${java.time.Instant.ofEpochMilli((cursor shr 22) + 1_288_834_974_657L)}"
                 )
-                return@withContext Outcome.Success(feed(handle, emptyList(), null))
+                val error = found.error ?: unread.takeIf { failed > 0 }
+                return@withContext when {
+                    error == null -> Outcome.Success(feed(handle, read, null))
+                    read.isEmpty() -> Outcome.Failure(error)
+                    // The sensitive posts are known from here on: asked again
+                    // from the same place, what is left is the failure.
+                    else -> Outcome.Success(feed(handle, read, ArchiveCursor.of(below)))
+                }
             }
             val started = System.currentTimeMillis()
-            val posts = readAll(handle, batch)
+            val (posts, missed) = readAll(handle, batch)
+            read += posts
+            asked += batch.size
+            failed += missed
             cursor = batch.min()
-            val more = ids.any { it < cursor }
+            val more = found.error != null || ids.any { it < cursor }
             log.record(
                 RequestLog.Kind.PAGE, "archive/$handle", "archive: ${posts.size} of ${batch.size} posts read",
                 durationMillis = System.currentTimeMillis() - started,
                 detail = "from ${java.time.Instant.ofEpochMilli((batch.max() shr 22) + 1_288_834_974_657L)} | ${ids.count { it < cursor }} older known"
             )
-            if (posts.isNotEmpty() || !more) {
-                return@withContext Outcome.Success(feed(handle, posts, if (more) ArchiveCursor.of(cursor) else null))
+            if (posts.any { it.sensitive != true }) {
+                return@withContext Outcome.Success(feed(handle, read, if (more) ArchiveCursor.of(cursor) else null))
             }
         }
-        Outcome.Success(feed(handle, emptyList(), ArchiveCursor.of(cursor)))
+        // Unread posts at the list's end are asked again, not passed over.
+        val next = if (failed > 0 && ids.none { it < cursor }) below else cursor
+        if (failed == asked) Outcome.Failure(unread) else Outcome.Success(feed(handle, read, ArchiveCursor.of(next)))
     }
 
     /**
@@ -121,11 +180,11 @@ class ArchiveSource(
      * where this one stopped, the posts it added being held by then.
      */
     suspend fun fill(handle: String, held: Set<String>, sinceMillis: Long, untilMillis: Long, max: Int): List<Post> = withContext(Dispatchers.IO) {
-        val ids = ids(handle)
+        val ids = ids(handle).ids
         val dropped = goneFor(handle)
         val missing = ids.asSequence()
             .filter { ((it shr 22) + 1_288_834_974_657L) in sinceMillis..untilMillis }
-            .filter { it.toString() !in held && it !in dropped }
+            .filter { it.toString() !in held && it !in dropped && it !in notFound }
             .take(max)
             .toList()
         if (missing.isEmpty()) {
@@ -133,7 +192,7 @@ class ArchiveSource(
             return@withContext emptyList()
         }
         val started = System.currentTimeMillis()
-        val posts = readAll(handle, missing)
+        val posts = readAll(handle, missing).first
         log.record(
             RequestLog.Kind.PAGE, "archive/$handle", "archive: ${posts.size} of ${missing.size} missing posts read",
             durationMillis = System.currentTimeMillis() - started,
@@ -146,9 +205,11 @@ class ArchiveSource(
      * Reads [ids] from X's CDN, 4 at a time, and remembers those that are
      * gone. A post by someone else (an address that named the wrong account)
      * will never be this account's either. The whole text of a long post is
-     * asked of FxTwitter only while that source is on.
+     * asked of FxTwitter only while that source is on. With the posts, how
+     * many reads failed, worth asking again.
      */
-    private suspend fun readAll(handle: String, ids: List<Long>): List<Post> {
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/archive/ArchiveSource.kt#readAll
+    private suspend fun readAll(handle: String, ids: List<Long>): Pair<List<Post>, Int> {
         val longText = settings.current.useFxTwitter
         val reads = coroutineScope {
             ids.map { id -> async { id to reading.withPermit { syndication.read(id.toString(), throttled = false, completeLongText = longText) } } }.awaitAll()
@@ -160,16 +221,19 @@ class ArchiveSource(
                 is SyndicationSource.Read.Found ->
                     if (read.post.authorHandle.equals(handle, ignoreCase = true)) posts += read.post else newlyGone += id
                 SyndicationSource.Read.Gone -> newlyGone += id
+                SyndicationSource.Read.Missing -> notFound += id
                 SyndicationSource.Read.Failed -> Unit
             }
         }
+        val missing = reads.count { (_, read) -> read is SyndicationSource.Read.Missing }
+        if (missing > 0) log.record(RequestLog.Kind.PAGE, "archive/$handle", "archive: $missing posts not found, not asked again before the next start")
         if (newlyGone.isNotEmpty()) {
             val set = goneFor(handle)
             set += newlyGone
             runCatching { File(folder, "${handle.lowercase()}.gone").writeTextAtomically(set.joinToString("\n")) }
             log.record(RequestLog.Kind.PAGE, "archive/$handle", "archive: ${newlyGone.size} posts gone, not asked again", detail = "${set.size} gone in all")
         }
-        return posts
+        return posts to reads.count { (_, read) -> read is SyndicationSource.Read.Failed }
     }
 
     private fun goneFor(handle: String): MutableSet<Long> =
@@ -190,24 +254,31 @@ class ArchiveSource(
 
     /**
      * Every id the archives know for [handle], newest first. Kept a day in
-     * memory and on disk; one lookup at a time per account.
+     * memory and on disk; one lookup at a time per account. One that failed or
+     * found no id waits a quarter of an hour, its result told again meanwhile.
      */
-    private suspend fun ids(handle: String): List<Long> {
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/archive/ArchiveSource.kt#ids
+    private suspend fun ids(handle: String): Found {
         val key = handle.lowercase()
         val now = System.currentTimeMillis()
         val wanted = wanted()
-        if (wanted.isEmpty()) return emptyList()
+        if (wanted.isEmpty()) return Found(emptyList())
         fun usable(entry: Known?) = entry?.takeIf { now - it.atMillis < KEEP_MS && it.asked.containsAll(wanted) }
-        usable(known[key])?.let { return it.ids }
-        usable(stored(key))?.let { known[key] = it; return it.ids }
-        failedAt[key]?.takeIf { now - it < RETRY_AFTER_MS }?.let { return emptyList() }
+        usable(known[key])?.let { return Found(it.ids) }
+        usable(stored(key))?.let { known[key] = it; return Found(it.ids) }
+        failedAt[key]?.takeIf { SystemClock.elapsedRealtime() - it.atMillis < RETRY_AFTER_MS && it.asked.containsAll(wanted) }?.let { return it.found }
         // One lookup in flight per key, in this class's own scope: it is a warm-up meant
         // to finish, so a profile closed and opened again joins the lookup still running
         // instead of starting a second one (two index calls of 13 to 60 s each made the
-        // archive answer 503). A lookup that throws resolves to null, so no ids this time
-        // and the next call asks again.
-        return flight.run(key) { lookUp(handle, wanted) }.orEmpty()
+        // archive answer 503). A lookup that throws resolves to null: a failure, and the
+        // next call asks again.
+        return flight.run(key) { lookUp(handle, wanted) } ?: withOlder(key, emptyList(), AppError.InstanceError(ARCHIVE_HOST, 0))
     }
+
+    // usable's entries whatever their age: https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/archive/ArchiveSource.kt#ids
+    /** The [ids] a failed lookup still found, with those of an older one still in memory or on disk. */
+    private fun withOlder(key: String, ids: List<Long>, error: AppError): Found =
+        Found((ids + (known[key] ?: stored(key))?.ids.orEmpty()).distinct().sortedDescending(), error)
 
     /** The lists switched on. */
     private fun wanted(): Set<String> = buildSet {
@@ -215,19 +286,26 @@ class ArchiveSource(
         if (settings.current.useDuckDuckGo) add(DUCKDUCKGO)
     }
 
-    private suspend fun lookUp(handle: String, wanted: Set<String>): List<Long> {
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/archive/ArchiveSource.kt#lookUp
+    private suspend fun lookUp(handle: String, wanted: Set<String>): Found {
         val key = handle.lowercase()
         val archive = ARCHIVE in wanted
         val duck = DUCKDUCKGO in wanted
         // The lookups at once: the archive's index can take many seconds.
-        val (onX, onTwitter, onSearch) = coroutineScope {
+        // Null for a list switched off.
+        val answers = coroutineScope {
             listOf(
-                async { if (archive) read(cdx("x.com", handle))?.let { ArchiveIds.fromCdx(it, handle) }.orEmpty() else emptySet() },
-                async { if (archive) read(cdx("twitter.com", handle))?.let { ArchiveIds.fromCdx(it, handle) }.orEmpty() else emptySet() },
-                async { if (duck) read("https://html.duckduckgo.com/html/?q=site%3Ax.com%2F$handle%2Fstatus", tries = 1)?.let { ArchiveIds.fromLinks(it, handle) }.orEmpty() else emptySet() }
+                async { if (archive) read(ARCHIVE_HOST, cdx("x.com", handle)).map { ArchiveIds.fromCdx(it, handle) } else null },
+                async { if (archive) read(ARCHIVE_HOST, cdx("twitter.com", handle)).map { ArchiveIds.fromCdx(it, handle) } else null },
+                async { if (duck) read(DUCKDUCKGO_HOST, "https://$DUCKDUCKGO_HOST/html/?q=site%3Ax.com%2F$handle%2Fstatus", tries = 1).map { ArchiveIds.fromLinks(it, handle) } else null }
             ).awaitAll()
         }
+        val (onX, onTwitter, onSearch) = answers.map { it?.valueOrNull().orEmpty() }
         val found = onX + onTwitter + onSearch
+        // Only the archive's two lists go down to an account's first posts:
+        // without both, DuckDuckGo's latest weeks are no whole list. It is
+        // the whole one for a reader who switched the archive off.
+        val error = (if (archive) answers.take(2) else answers).firstNotNullOfOrNull { it?.errorOrNull() }
         // What each source brought, and what only DuckDuckGo knew: the latest
         // weeks the archive has not caught yet.
         log.record(
@@ -236,15 +314,17 @@ class ArchiveSource(
                 ", " + (if (duck) "DuckDuckGo ${onSearch.size} (${(onSearch - onX - onTwitter).size} only there)" else "DuckDuckGo off")
         )
         val ids = ArchiveIds.plausible(found, System.currentTimeMillis())
-        log.record(RequestLog.Kind.LIST, "archive/$handle", "archive: ${ids.size} post ids known")
-        if (ids.isEmpty()) failedAt[key] = System.currentTimeMillis()
-        if (ids.isNotEmpty()) {
+        log.record(RequestLog.Kind.LIST, "archive/$handle", "archive: ${ids.size} post ids known" + if (error != null) ", the list is not whole" else "")
+        val result = if (error != null) withOlder(key, ids, error) else Found(ids)
+        if (error != null || ids.isEmpty()) {
+            failedAt[key] = Failed(SystemClock.elapsedRealtime(), result, wanted)
+        } else {
             failedAt.remove(key)
             val entry = Known(System.currentTimeMillis(), ids, wanted)
             known[key] = entry
             runCatching { File(folder, "$key.txt").writeTextAtomically("${entry.atMillis}|${wanted.joinToString(",")}\n" + ids.joinToString("\n")) }
         }
-        return ids
+        return result
     }
 
     /** A file written before 2.15.0 has no list names: both were asked then. */
@@ -261,15 +341,17 @@ class ArchiveSource(
      * has more than the limit.
      */
     private fun cdx(host: String, handle: String) =
-        "https://web.archive.org/cdx/search/cdx?url=$host/$handle/status/*&output=json&fl=original&collapse=urlkey&limit=-$CDX_LIMIT"
+        "https://$ARCHIVE_HOST/cdx/search/cdx?url=$host/$handle/status/*&output=json&fl=original&collapse=urlkey&limit=-$CDX_LIMIT"
 
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/archive/ArchiveSource.kt#read
     /** A slow answer is tried again once: the archive's index is often just busy. */
-    private suspend fun read(url: String, tries: Int = 2): String? {
-        repeat(tries - 1) { readOnce(url)?.let { return it } }
-        return readOnce(url)
+    private suspend fun read(host: String, url: String, tries: Int = 2): Outcome<String> {
+        repeat(tries - 1) { readOnce(host, url).let { if (it is Outcome.Success) return it } }
+        return readOnce(host, url)
     }
 
-    private suspend fun readOnce(url: String): String? {
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/archive/ArchiveSource.kt#readOnce
+    private suspend fun readOnce(host: String, url: String): Outcome<String> {
         val started = System.currentTimeMillis()
         return try {
             val response = client.get(url) {
@@ -286,11 +368,12 @@ class ArchiveSource(
                 httpStatus = response.status.value, bodyBytes = body.length,
                 durationMillis = System.currentTimeMillis() - started
             )
-            body.takeIf { response.status.value == 200 }
+            if (response.status.value == 200) Outcome.Success(body)
+            else Outcome.Failure(ErrorMapper.fromResponse(host, response) ?: AppError.InstanceError(host, response.status.value))
         } catch (failure: Throwable) {
             if (failure is CancellationException) throw failure
             log.record(RequestLog.Kind.LIST, url, "transport failure", durationMillis = System.currentTimeMillis() - started, detail = failure.toString())
-            null
+            Outcome.Failure(ErrorMapper.fromThrowable(host, failure))
         }
     }
 
@@ -298,6 +381,8 @@ class ArchiveSource(
         const val PAGE = 12
         private const val ARCHIVE = "archive"
         private const val DUCKDUCKGO = "duckduckgo"
+        private const val ARCHIVE_HOST = "web.archive.org"
+        private const val DUCKDUCKGO_HOST = "html.duckduckgo.com"
         private const val PARALLEL = 4
         private const val EMPTY_BATCHES_TRIED = 3
         private const val CDX_LIMIT = 20_000

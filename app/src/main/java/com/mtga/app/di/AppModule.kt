@@ -102,7 +102,7 @@ val appModule = module {
     }
 
     single { RssFeedParser() }
-    single { RssSource(get(), get(), get()) }
+    single { RssSource(get(), get(), get(), get(), get()) }
     single { HtmlSource(get(), get(), get(), get()) }
     single { FeedRepository(get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get(), get()) }
     // Marks read from X's embed: stored posts take them, Liked and Archived lose a post read sensitive (the kit's toggles).
@@ -127,7 +127,10 @@ val appModule = module {
         FeedCache(androidContext(), get()) { settings.current.keepPostsDays }
     }
     single { SettingsStore(androidContext()) }
-    single { SyndicationSource(get(), get()) }
+    single {
+        val settings: SettingsStore = get()
+        SyndicationSource(get(), get(), get()) { settings.current.useFxTwitter }
+    }
     single { XComSource(get(), get(), get(), get()) }
     single { TimelineRepository(get(), get(), get(), get(), get(), get()) }
 

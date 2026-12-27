@@ -1,13 +1,17 @@
 package com.mtga.app.data.xcom
 
+import com.mtga.app.core.common.AppError
 import com.mtga.app.core.model.MediaItem
 import com.mtga.app.core.model.MediaType
 import com.mtga.app.core.model.Post
 import com.mtga.app.core.model.PostKind
 import com.mtga.app.core.model.PostStats
 import com.mtga.app.core.model.QuotedPost
+import com.mtga.app.core.network.CircuitBreaker
+import com.mtga.app.core.network.FailedRead
 import com.mtga.app.core.network.HostThrottle
 import com.mtga.app.core.text.Entities
+import com.mtga.app.data.fxtwitter.FxTwitterSource
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -20,6 +24,8 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Reads one post from X's own embed CDN.
@@ -30,11 +36,18 @@ import kotlinx.serialization.json.booleanOrNull
  * publishes deliberately for third party sites.
  *
  * Known limits: age restricted posts answer 404, and there is no timeline
- * equivalent, one post per call.
+ * equivalent, one post per call. When it refuses, the post comes from
+ * FxTwitter, see [read].
  */
 class SyndicationSource(
     private val client: HttpClient,
-    private val throttle: HostThrottle
+    private val throttle: HostThrottle,
+    private val fx: FxTwitterSource? = null,
+    /**
+     * Whether FxTwitter is on in Sources, read at each call as
+     * https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/cache/FeedCache.kt#retentionDays
+     */
+    private val useFxTwitter: () -> Boolean = { false }
 ) {
 
     /**
@@ -50,36 +63,87 @@ class SyndicationSource(
         class Found(val post: Post) : Read
         /** Deleted, withheld, age restricted: this endpoint will not give it, now or later. */
         data object Gone : Read
+        /**
+         * The embed did not answer and FxTwitter gave a 404 on every try (FxTwitterSource.Status.Gone). Its 404s come in
+         * bursts: not to be asked again soon, never kept as [Gone].
+         * https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/fxtwitter/FxTwitterSource.kt#Gone
+         */
+        data object Missing : Read
         data object Failed : Read
     }
 
-    /** As [fetchPost], telling a post that is gone from a read that failed. */
+    /**
+     * The embed answers 403 to every post since late December 2026: refused 3 times in a row, it is left for a minute,
+     * then twice as long after each test that fails, up to 15. A post, a tombstone and a 404 are answers.
+     */
+    private val embed = CircuitBreaker(
+        resetTimeout = EMBED_RESET,
+        openingStrategy = CircuitBreaker.OpeningStrategy.Count(maxFailures = EMBED_MAX_FAILURES),
+        exponentialBackoffFactor = EMBED_BACKOFF_FACTOR,
+        maxResetTimeout = EMBED_MAX_RESET,
+        ignoreException = FailedRead.ignoreException
+    )
+
+    /**
+     * As [fetchPost], telling a post that is gone from a read that failed. A post the embed refuses, or does not answer
+     * for, is read from FxTwitter while that source is on.
+     */
     suspend fun read(id: String, throttled: Boolean = true, completeLongText: Boolean = false): Read = withContext(Dispatchers.IO) {
-        if (throttled && !throttle.acquire(HOST)) return@withContext Read.Failed
+        try {
+            embed.protectOrThrow { readEmbed(id, throttled, completeLongText) }
+        } catch (rejected: CircuitBreaker.ExecutionRejected) {
+            readFxTwitter(id)
+        } catch (failed: FailedRead) {
+            readFxTwitter(id)
+        }
+    }
+
+    /**
+     * The embed's own answer about the post, else a [FailedRead]. Its body as it was in
+     * https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/xcom/SyndicationSource.kt#read
+     */
+    private suspend fun readEmbed(id: String, throttled: Boolean, completeLongText: Boolean): Read {
+        if (throttled && !throttle.acquire(HOST)) throw FailedRead(AppError.RateLimited(HOST, null), counted = false)
 
         val url = "https://$HOST/tweet-result?id=$id&token=${tokenFor(id)}&lang=en"
-        val body = runCatching {
+        val (status, body) = try {
             val response = client.get(url) {
                 header("User-Agent", BROWSER_USER_AGENT)
                 header("Accept", "application/json")
             }
-            if (response.status.value == 404) return@withContext Read.Gone
-            if (response.status.value !in 200..299) return@withContext Read.Failed
-            response.bodyAsText()
-        }.getOrNull() ?: return@withContext Read.Failed
+            response.status.value to response.bodyAsText()
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            throw FailedRead.fromThrowable(HOST, t)
+        }
+        if (status == 404) return Read.Gone
+        if (status !in 200..299) throw FailedRead(AppError.ClientRefused(HOST, status))
 
         val root = runCatching { json.parseToJsonElement(body) as? JsonObject }.getOrNull()
-            ?: return@withContext Read.Failed
+            ?: throw FailedRead(AppError.ParseFailure(HOST, PARSER_VERSION, null))
         // A deleted or withheld post answers 200 with a tombstone in its place.
-        if ((root["__typename"] as? JsonPrimitive)?.content == "TweetTombstone") return@withContext Read.Gone
+        if ((root["__typename"] as? JsonPrimitive)?.content == "TweetTombstone") return Read.Gone
 
-        val post = toPost(root) ?: return@withContext Read.Failed
+        val post = toPost(root) ?: throw FailedRead(AppError.ParseFailure(HOST, PARSER_VERSION, null))
         // A long post comes cut at 280 characters: this endpoint names its
         // whole text (note_tweet) without giving it.
         if (completeLongText && isCut(root)) {
-            longText(post.authorHandle, id)?.takeIf { it.length > post.text.length }?.let { return@withContext Read.Found(post.copy(text = it, textCut = false)) }
+            longText(post.authorHandle, id)?.takeIf { it.length > post.text.length }?.let { return Read.Found(post.copy(text = it, textCut = false)) }
         }
-        Read.Found(post)
+        return Read.Found(post)
+    }
+
+    /**
+     * The same post from FxTwitter, which carries its whole text and possibly_sensitive:
+     * https://raw.githubusercontent.com/FxEmbed/FxEmbed/main/packages/atmosphere/src/types/api-status.ts#APIStatus
+     */
+    private suspend fun readFxTwitter(id: String): Read {
+        if (fx == null || !useFxTwitter()) return Read.Failed
+        return when (val status = fx.post(id)) {
+            is FxTwitterSource.Status.Found -> Read.Found(status.post)
+            FxTwitterSource.Status.Gone -> Read.Missing
+            FxTwitterSource.Status.Failed -> Read.Failed
+        }
     }
 
     /**
@@ -231,6 +295,13 @@ class SyndicationSource(
     companion object {
         const val HOST = "cdn.syndication.twimg.com"
         private const val FX_HOST = "api.fxtwitter.com"
+        private const val PARSER_VERSION = 1
+
+        /** Refusals in a row let by, the next one opens [embed]. */
+        private const val EMBED_MAX_FAILURES = 2
+        private val EMBED_RESET = 1.minutes
+        private const val EMBED_BACKOFF_FACTOR = 2.0
+        private val EMBED_MAX_RESET = 15.minutes
 
         fun snowflakeToMillis(id: String): Long {
             val numeric = id.toLongOrNull() ?: return 0L

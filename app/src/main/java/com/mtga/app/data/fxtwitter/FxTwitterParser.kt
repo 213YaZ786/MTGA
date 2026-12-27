@@ -80,6 +80,13 @@ object FxTwitterParser {
     fun statusText(body: String): String? =
         parse(body)?.obj("status")?.string("text")?.let(Entities::unescape)?.takeIf { it.isNotBlank() }
 
+    /**
+     * The post `/2/status/<id>` answers with, whole, or null when the answer holds none, a tombstone included.
+     * SocialThread's status, an APIStatus:
+     * https://raw.githubusercontent.com/FxEmbed/FxEmbed/main/packages/atmosphere/src/types/api-status.ts#SocialThread
+     */
+    fun status(body: String): Post? = parse(body)?.obj("status")?.takeUnless(::isTombstone)?.let(::post)
+
     /** The profile card from the author block of [body]'s first own post. */
     fun profile(body: String, handle: String): Profile? {
         val root = parse(body) ?: return null

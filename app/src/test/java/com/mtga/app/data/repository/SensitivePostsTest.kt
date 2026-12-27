@@ -15,6 +15,7 @@ import com.mtga.app.di.appModule
 import com.mtga.app.sync.NewPosts
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 
 // Test protocol: JUnit 4 (https://github.com/junit-team/junit4) on Robolectric
 // (https://github.com/robolectric/robolectric), set up as Frontr's SensitivePostsTest
@@ -264,12 +266,66 @@ class SensitivePostsTest {
         val settled = HashSet<String>()
         var asks = 0
         val done = MarkCompletion.run(listOf("1", "2", "3", "4", "5", "x"), settled, 15) { asks++; MarkCompletion.Answer.Unavailable }
-        assertEquals(3, asks)
+        // Four are asked at once: the first four, never the fifth.
+        assertEquals(4, asks)
         assertEquals(setOf("1", "2", "3", "4", "5", "x"), done.unanswered)
         assertTrue(settled.isEmpty())
+        // Three in a row across two fours: the third four is not asked.
+        val across = MarkCompletion.run((1..12).map(Int::toString), HashSet(), 15) { id ->
+            if (id == "4" || id.toInt() > 4) MarkCompletion.Answer.Unavailable else MarkCompletion.Answer.Known(false)
+        }
+        assertEquals(8, across.asked)
+        assertEquals(setOf("1", "2", "3"), across.marks.keys)
+        assertEquals((4..12).map(Int::toString).toSet(), across.unanswered)
         // A pass asks no more than its limit; the rest waits for the next pass.
         val limited = MarkCompletion.run((10..40).map(Int::toString), settled, SensitiveChecks.CHECK_PER_PASS) { MarkCompletion.Answer.Known(false) }
         assertEquals(SensitiveChecks.CHECK_PER_PASS, limited.asked)
         assertTrue(limited.unanswered.isEmpty())
+    }
+
+    // JUnit 4 (https://github.com/junit-team/junit4), as the tests above.
+    @Test
+    fun `a pass asks four posts at once and keeps their order`() = runBlocking {
+        var running = 0
+        var most = 0
+        val settled = LinkedHashSet<String>()
+        val done = MarkCompletion.run((1..9).map(Int::toString), settled, 15) { id ->
+            running++
+            most = maxOf(most, running)
+            // The first asked answers last.
+            delay(50L - 5 * id.toInt())
+            running--
+            MarkCompletion.Answer.Known(id == "2")
+        }
+        assertEquals(4, most)
+        assertEquals((1..9).map(Int::toString), settled.toList())
+        assertEquals((1..9).map(Int::toString).toSet(), done.marks.keys)
+        assertEquals(setOf("2"), done.marks.filterValues { it }.keys)
+    }
+
+    @Test
+    fun `a pass stopped when the cards leave settles nothing, a card that comes back is asked again`() = runBlocking {
+        // Four are asked at once, each on its own thread: counted by an atomic, as kotlinx.coroutines' own tests count.
+        // https://raw.githubusercontent.com/Kotlin/kotlinx.coroutines/master/kotlinx-coroutines-core/jvm/test/scheduling/DefaultDispatchersTest.kt#testHardCapOnParallelism
+        val lastAsked = AtomicInteger()
+        val waiting = CompletableDeferred<Unit>()
+        val checks = SensitiveChecks(
+            ask = { id ->
+                // The pass goes on once every card waits, and the last answer never comes the first time.
+                if (id == "0") waiting.await()
+                if (id == "2" && lastAsked.incrementAndGet() == 1) delay(60_000)
+                MarkCompletion.Answer.Known(false)
+            },
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        )
+        listOf("0", "1", "2").forEach(checks::want)
+        waiting.complete(Unit)
+        while (lastAsked.get() == 0) delay(5)
+        delay(50)
+        listOf("0", "1", "2").forEach(checks::release)
+        delay(50)
+        listOf("0", "1", "2").forEach(checks::want)
+        for (id in listOf("0", "1", "2")) assertEquals(SensitiveChecks.Check.CLEAR, checks.awaitSettled(id))
+        listOf("0", "1", "2").forEach(checks::release)
     }
 }

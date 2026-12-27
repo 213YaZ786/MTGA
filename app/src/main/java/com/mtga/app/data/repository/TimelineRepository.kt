@@ -1,5 +1,6 @@
 package com.mtga.app.data.repository
 
+import android.os.SystemClock
 import com.mtga.app.core.common.AppError
 import com.mtga.app.core.common.Outcome
 import com.mtga.app.core.model.Feed
@@ -14,6 +15,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Everything you follow, merged into one stream.
@@ -31,6 +33,9 @@ class TimelineRepository(
     private val settings: SettingsStore,
     private val notice: LoadingNotice
 ) {
+
+    /** When an account whose page failed may be asked again, by its lowercased handle, on the clock since boot. */
+    private val retryAfter = ConcurrentHashMap<String, Long>()
 
     data class Merged(
         val posts: List<Post> = emptyList(),
@@ -223,18 +228,27 @@ class TimelineRepository(
      * Only the accounts of [folder] are paged. LinkedOut pages every account
      * whatever folder is on screen, which spends requests on posts the
      * reader is not looking at.
+     *
+     * An account whose page failed is passed over for [PAGE_RETRY_MS], or it
+     * would hold its place among the accounts asked at every scroll. When the
+     * accounts asked bring nothing, the next ones have their turn, a few times
+     * at most. With every account waiting, they are asked again: the reader's
+     * Try again.
      */
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/repository/TimelineRepository.kt#loadMore
+    // The wait of one account that leaves the others alone is Feeder's (GPL-3.0), its retryAfter kept here in memory:
+    // https://raw.githubusercontent.com/spacecowboy/Feeder/master/app/src/main/java/com/nononsenseapps/feeder/model/RssLocalSync.kt#L242-L265
+    // not ported: syncFeed (platform: its fetch, parser and database are Feeder's; the page is read by FeedRepository.loadFeed)
     suspend fun loadMore(folder: String? = null): Merged = coroutineScope {
         val handles = handlesIn(folder)
         if (handles.isEmpty()) return@coroutineScope Merged()
 
         val cached = handles.mapNotNull { cache.read(it) }
-        val blocking = cached
+        val waiting = cached
             .filter { it.nextCursor != null && it.posts.isNotEmpty() }
             .sortedByDescending { feed -> feed.oldestUnpinnedMillis() }
-            .take(MAX_PARALLEL_FETCHES)
 
-        if (blocking.isEmpty()) {
+        if (waiting.isEmpty()) {
             return@coroutineScope Merged(
                 posts = merge(shown(cached)),
                 canLoadMore = false
@@ -244,15 +258,27 @@ class TimelineRepository(
         val gate = Semaphore(MAX_PARALLEL_FETCHES)
         val errors = mutableMapOf<String, AppError>()
 
-        blocking.map { feed ->
-            async {
-                gate.withPermit { feed.handle to feeds.loadFeed(feed.handle, feed.nextCursor) }
+        val now = SystemClock.elapsedRealtime()
+        val ready = waiting.filter { (retryAfter[it.handle.lowercase()] ?: 0L) <= now }.ifEmpty { waiting }
+        for (blocking in ready.chunked(MAX_PARALLEL_FETCHES).take(EMPTY_ROUNDS_TRIED)) {
+            var added = 0
+            blocking.map { feed ->
+                async {
+                    gate.withPermit { feed to feeds.loadFeed(feed.handle, feed.nextCursor) }
+                }
+            }.map { it.await() }.forEach { (feed, outcome) ->
+                when (outcome) {
+                    is Outcome.Success -> {
+                        retryAfter.remove(feed.handle.lowercase())
+                        added += cache.append(outcome.value, isPagedFetch = true).posts.size - feed.posts.size
+                    }
+                    is Outcome.Failure -> {
+                        errors[feed.handle] = outcome.error
+                        retryAfter[feed.handle.lowercase()] = SystemClock.elapsedRealtime() + PAGE_RETRY_MS
+                    }
+                }
             }
-        }.map { it.await() }.forEach { (handle, outcome) ->
-            when (outcome) {
-                is Outcome.Success -> cache.append(outcome.value, isPagedFetch = true)
-                is Outcome.Failure -> errors[handle] = outcome.error
-            }
+            if (added > 0) break
         }
 
         val refreshed = handles.mapNotNull { cache.read(it) }
@@ -302,6 +328,10 @@ class TimelineRepository(
         const val MAX_PARALLEL_FETCHES = 2
         const val FILL_PARALLEL = 2
         const val MAX_TIMELINE_POSTS = 20_000
+        /** How long an account whose page failed is passed over, TimelineViewModel's own pause after a failed page. */
+        const val PAGE_RETRY_MS = 30_000L
+        /** Rounds of accounts asked for one page while none brings a post, as ArchiveSource tries its empty batches. */
+        const val EMPTY_ROUNDS_TRIED = 3
     }
 }
 

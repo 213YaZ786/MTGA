@@ -1,0 +1,6 @@
+Fixes
+Accounts load again when FxTwitter fails: the other servers are asked at once, their RSS feeds too.
+Pictures no longer stay covered with "Couldn't check".
+Older posts and posts opened from a link are read again.
+Scrolling no longer jumps over years, nor stops too early when an archive does not answer.
+The folder menu no longer lists Main when it is the only folder.

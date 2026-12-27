@@ -5,7 +5,9 @@ import com.mtga.app.core.common.Outcome
 import com.mtga.app.core.debug.RequestLog
 import com.mtga.app.core.model.Feed
 import com.mtga.app.core.model.Post
+import com.mtga.app.core.network.CircuitBreaker
 import com.mtga.app.core.network.ErrorMapper
+import com.mtga.app.core.network.FailedRead
 import com.mtga.app.core.network.HostThrottle
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -14,6 +16,7 @@ import io.ktor.client.statement.bodyAsText
 import kotlinx.coroutines.Dispatchers
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Reads the newest posts straight from x.com.
@@ -40,30 +43,34 @@ class XComSource(
     private val throttle: HostThrottle
 ) {
 
-    suspend fun fetchLatest(handle: String): Outcome<Feed> = withContext(Dispatchers.IO) {
-        val url = "https://$HOST/$handle"
-        if (!throttle.acquire(HOST)) {
-            return@withContext Outcome.Failure(AppError.RateLimited(HOST, null))
-        }
+    /**
+     * x.com may answer every profile with an empty shell, neither posts nor ids (seen on 2026-12-27): after 3 such
+     * pages in a row it is not read for a quarter of an hour. A request that fails is not counted.
+     */
+    private val pages = CircuitBreaker(
+        resetTimeout = EMPTY_PAGE_RESET,
+        openingStrategy = CircuitBreaker.OpeningStrategy.Count(maxFailures = EMPTY_PAGES_ALLOWED),
+        ignoreException = FailedRead.ignoreException
+    )
+
+    /** What an account's page holds: its [posts], else the [ids] its links name. */
+    private class Page(val body: String, val elapsed: Long, val posts: List<Post>, val ids: List<String>)
+
+    /**
+     * The account's page, else a [FailedRead]. Its body as it was in
+     * https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/xcom/XComSource.kt#fetchLatest
+     */
+    private suspend fun readPage(url: String, handle: String): Page {
+        if (!throttle.acquire(HOST)) throw FailedRead(AppError.RateLimited(HOST, null), counted = false)
 
         val startedAt = System.nanoTime()
-        val body = try {
+        val (response, body) = try {
             val response = client.get(url) {
                 header("User-Agent", BROWSER_USER_AGENT)
                 header("Accept", "text/html,application/xhtml+xml")
                 header("Accept-Language", "en;q=0.9")
             }
-            val text = response.bodyAsText()
-            ErrorMapper.fromResponse(HOST, response, text, handle)?.let { error ->
-                log.record(
-                    RequestLog.Kind.PROFILE, url, "HTTP error",
-                    response.status.value, text.length,
-                    (System.nanoTime() - startedAt) / 1_000_000,
-                    error::class.java.simpleName
-                )
-                return@withContext Outcome.Failure(error)
-            }
-            text
+            response to response.bodyAsText()
         } catch (t: Throwable) {
             // Leaving the screen cancels the read. That is not a failure of
             // the host and must not be logged or recorded as one.
@@ -73,35 +80,56 @@ class XComSource(
                 durationMillis = (System.nanoTime() - startedAt) / 1_000_000,
                 detail = "${t::class.java.simpleName}: ${t.message}"
             )
-            return@withContext Outcome.Failure(ErrorMapper.fromThrowable(HOST, t))
+            throw FailedRead(ErrorMapper.fromThrowable(HOST, t), counted = false)
         }
 
         val elapsed = (System.nanoTime() - startedAt) / 1_000_000
-
-        // The page's own timeline first. When it is there, it is complete and
-        // costs no further request. The id and syndication path below stays
-        // for pages rendered without it.
-        val fromPage = runCatching { XPagePayload.posts(body) }.getOrDefault(emptyList())
-        if (fromPage.isNotEmpty()) {
+        ErrorMapper.fromResponse(HOST, response, body, handle)?.let { error ->
             log.record(
-                RequestLog.Kind.PROFILE, url, "ok",
-                bodyBytes = body.length, durationMillis = elapsed,
-                detail = "posts: ${fromPage.size} | read from the page, no syndication request" +
-                    " | long posts: ${fromPage.count { it.text.length > 280 }}"
+                RequestLog.Kind.PROFILE, url, "HTTP error",
+                response.status.value, body.length, elapsed,
+                error::class.java.simpleName
             )
-            return@withContext Outcome.Success(feedOf(handle, fromPage, fromPage = true))
+            throw FailedRead(error, counted = false)
         }
 
-        val ids = extractStatusIds(body, handle)
-        if (ids.isEmpty()) {
+        // The page's own timeline first. When it is there, it is complete and
+        // costs no further request. The ids are for pages rendered without it.
+        val fromPage = runCatching { XPagePayload.posts(body) }.getOrDefault(emptyList())
+        val ids = if (fromPage.isEmpty()) extractStatusIds(body, handle) else emptyList()
+        if (fromPage.isEmpty() && ids.isEmpty()) {
             log.record(
                 RequestLog.Kind.PROFILE, url, "no status ids in page",
                 bodyBytes = body.length, durationMillis = elapsed,
                 detail = "logged out rendering may have changed, or the account is protected"
             )
-            return@withContext Outcome.Failure(
-                AppError.ParseFailure(HOST, SELECTOR_SET_VERSION, "no /status/ links found")
+            throw FailedRead(EMPTY_PAGE)
+        }
+        return Page(body, elapsed, fromPage, ids)
+    }
+
+    suspend fun fetchLatest(handle: String): Outcome<Feed> = withContext(Dispatchers.IO) {
+        val url = "https://$HOST/$handle"
+        val page = try {
+            pages.protectOrThrow { readPage(url, handle) }
+        } catch (rejected: CircuitBreaker.ExecutionRejected) {
+            log.record(RequestLog.Kind.PROFILE, url, "skipped, cooling down", detail = "its last pages held no posts")
+            return@withContext Outcome.Failure(EMPTY_PAGE)
+        } catch (failed: FailedRead) {
+            return@withContext Outcome.Failure(failed.error)
+        }
+        val body = page.body
+        val elapsed = page.elapsed
+        val ids = page.ids
+
+        if (page.posts.isNotEmpty()) {
+            log.record(
+                RequestLog.Kind.PROFILE, url, "ok",
+                bodyBytes = body.length, durationMillis = elapsed,
+                detail = "posts: ${page.posts.size} | read from the page, no syndication request" +
+                    " | long posts: ${page.posts.count { it.text.length > 280 }}"
             )
+            return@withContext Outcome.Success(feedOf(handle, page.posts, fromPage = true))
         }
 
         val fetched = ids.mapNotNull { syndication.fetchPost(it) }
@@ -182,6 +210,11 @@ class XComSource(
         const val HOST = "x.com"
         private const val MAX_POSTS = 10
         private const val SELECTOR_SET_VERSION = 1
+        private val EMPTY_PAGE = AppError.ParseFailure(HOST, SELECTOR_SET_VERSION, "no /status/ links found")
+
+        /** Empty pages in a row let by, the next one opens [pages]. */
+        private const val EMPTY_PAGES_ALLOWED = 2
+        private val EMPTY_PAGE_RESET = 15.minutes
 
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) " +

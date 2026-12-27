@@ -31,6 +31,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -331,19 +334,39 @@ class FeedRepository(
         // keepPaging. An empty page, so no account is reported as failing.
         if (!sources.nitter) return fxFailure?.takeIf { it is Outcome.Failure } ?: Outcome.Success(empty(handle))
 
-        val viaHtml = pool.withInstance { instance -> html.fetchProfile(instance, handle, null) }
-        if (viaHtml is Outcome.Success) return Outcome.Success(withBeyond(viaHtml.value, firstPage = true)).also { onStep() }
-
-        val htmlError = (viaHtml as Outcome.Failure).error
-
         // RSS only helps when the page itself was the problem, and it has no
         // concept of paging, so it can only ever stand in for the first page.
-        if (!worthTryingRss(htmlError)) return viaHtml.also { onStep() }
+        // It is asked before the pages of the servers that wait after a
+        // failure: on 2026-12-27 those took 16 s to refuse again, one of them
+        // 12 s alone, before a feed that answered in 3 s.
+        var viaRss: Outcome<Feed>? = null
+        val viaHtml = pool.withInstance(
+            beforeBackedOff = { error -> if (error == null || worthTryingRss(error)) rss.fetchFeed(handle).also { viaRss = it } else null }
+        ) { instance -> html.fetchProfile(instance, handle, null) }
+        if (viaHtml is Outcome.Success) return Outcome.Success(withBeyond(leaveOutStrays(viaHtml.value), firstPage = true)).also { onStep() }
 
-        val viaRss = rss.fetchFeed(handle)
-        if (viaRss is Outcome.Success) return Outcome.Success(withBeyond(viaRss.value, firstPage = true)).also { onStep() }
+        val htmlError = (viaHtml as Outcome.Failure).error
+        if (viaRss != null || !worthTryingRss(htmlError)) return viaHtml.also { onStep() }
+
+        val last = rss.fetchFeed(handle)
+        if (last is Outcome.Success) return Outcome.Success(withBeyond(leaveOutStrays(last.value), firstPage = true)).also { onStep() }
 
         return viaHtml.also { onStep() }
+    }
+
+    /**
+     * A Nitter server's first page without the old posts it mixes in, before the cache and the paging cursor, see
+     * [StrayPosts]. Its shape is leaveOutSensitive's:
+     * https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/repository/FeedRepository.kt#leaveOutSensitive
+     */
+    private fun leaveOutStrays(feed: Feed): Feed {
+        val posts = StrayPosts.leaveOut(feed.posts)
+        if (posts == feed.posts) return feed
+        log.record(
+            RequestLog.Kind.PAGE, "page/${feed.handle}", "old posts apart from the others left out",
+            detail = "left out: ${feed.posts.size - posts.size} | from ${feed.fetchedFromHost}"
+        )
+        return feed.copy(posts = posts)
     }
 
     /** A page further down, from the source that wrote [cursor] while it is on. */
@@ -363,7 +386,20 @@ class FeedRepository(
 
         FxCursor.parse(cursor)?.let { return fxOlder(handle, it, sources) }
 
-        ArchiveCursor.parse(cursor)?.let { below -> return archive.page(handle, below) }
+        // Old posts apart from the others left the cursor below them (see
+        // StrayPosts): the reading goes back up to the hole. Only ids not
+        // stored are asked, as in the archives' fill, so a hole with nothing
+        // to find costs nothing and the page goes on below it. Those known
+        // sensitive are passed over too: never stored, they would come back
+        // at each page and fill it.
+        ArchiveCursor.parse(cursor)?.let { below ->
+            val stored = cache.read(handle)?.posts.orEmpty()
+            val stray = StrayPosts.below(stored, StrayPosts.PAGING_GAP_MILLIS, StrayPosts.PAGING_ABOVE).firstOrNull()?.id?.toLongOrNull()
+            val cut = if (stray != null && below <= stray) ArchiveCursor.parse(ArchiveCursor.below(StrayPosts.leaveOut(stored, StrayPosts.PAGING_GAP_MILLIS, StrayPosts.PAGING_ABOVE))) else null
+            val held = stored.mapTo(HashSet()) { it.id }
+            checks?.marks?.value?.filterValues { it == SensitiveChecks.Check.SENSITIVE }?.keys?.let(held::addAll)
+            return archive.page(handle, cut ?: below, held)
+        }
 
         SearchCursor.parse(cursor)?.let { position ->
             return pool.withInstance { instance -> html.fetchSearch(instance, handle, position) }
@@ -429,10 +465,15 @@ class FeedRepository(
     /**
      * Below the oldest post the phone already has for the account, not only
      * below this first page: a page of posts all stored already reads to the
-     * cache as the end, and paging would stop there.
+     * cache as the end, and paging would stop there. Right below the first
+     * hole, though (see [StrayPosts]), when the archives go on: they pass over
+     * what is stored further down. Nitter's search does not, its page of
+     * stored posts would be the end.
      */
+    // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/repository/FeedRepository.kt#belowStored
     private suspend fun belowStored(handle: String, posts: List<Post>): String? {
-        val cursor = sources.below(posts + cache.read(handle)?.posts.orEmpty())
+        val stored = (posts + cache.read(handle)?.posts.orEmpty()).distinctBy { it.id }
+        val cursor = sources.below(if (sources.idLists) StrayPosts.leaveOut(stored, StrayPosts.PAGING_GAP_MILLIS, StrayPosts.PAGING_ABOVE) else stored)
         log.record(
             RequestLog.Kind.PAGE, "page/$handle",
             cursor?.let { "next page through ${sources.via(it)}" } ?: "no source goes further than this page",
@@ -446,9 +487,15 @@ class FeedRepository(
         Feed(handle = handle, displayName = "", posts = emptyList(), fetchedFromHost = "", fetchedAtMillis = System.currentTimeMillis())
 
     private fun worthTryingRss(error: AppError): Boolean = when (error) {
-        // A check is deliberately absent. The feed host of a checked instance
-        // is either behind the same check or gated, as rss.xcancel.com is, so
-        // trying it only spends a request against a fragile host.
+        // A server may check or refuse its pages and still give its RSS: on
+        // 2026-12-27 one answered a bot check on the page and 42 posts in
+        // RSS. The pool's error is that of the last server tried, so a limit
+        // or a server that is gone says nothing of the others' feeds.
+        is AppError.ChallengeRequired,
+        is AppError.RateLimited,
+        is AppError.NoHealthyInstance,
+        is AppError.DnsFailure,
+        is AppError.TlsFailure,
         is AppError.ParseFailure,
         is AppError.ClientRefused,
         is AppError.InstanceError,
@@ -634,6 +681,9 @@ object MarkCompletion {
     /** A pass stops early when this many answers in a row failed: X's embed is down. */
     private const val GIVE_UP_AFTER = 3
 
+    /** Posts asked at once, as ArchiveSource.PARALLEL. */
+    private const val PARALLEL = 4
+
     /**
      * Asks [ask] for the marks of up to [limit] of [ids] not in [settled], and adds to [settled] the ids that got a
      * final answer. Every id of [ids] the pass does not settle and does not leave for the next pass is unanswered,
@@ -653,16 +703,21 @@ object MarkCompletion {
         }
         val asking = suspects.take(limit)
 
-        val answers = HashMap<String, Boolean>()
-        val gone = HashSet<String>()
+        val answers = LinkedHashMap<String, Boolean>()
+        val gone = LinkedHashSet<String>()
         var inARow = 0
         var asked = 0
-        for (id in asking) {
-            asked++
-            when (val answer = ask(id)) {
-                is Answer.Known -> { answers[id] = answer.sensitive; settled += id; inARow = 0 }
-                Answer.Gone -> { gone += id; settled += id; inARow = 0 }
-                Answer.Unavailable -> { unanswered += id; inARow++ }
+        // PARALLEL at a time and their answers in order, as the archives read theirs:
+        // https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/archive/ArchiveSource.kt#readAll
+        for (batch in asking.chunked(PARALLEL)) {
+            asked += batch.size
+            val reads = coroutineScope { batch.map { id -> async { id to ask(id) } }.awaitAll() }
+            for ((id, read) in reads) {
+                when (read) {
+                    is Answer.Known -> { answers[id] = read.sensitive; inARow = 0 }
+                    Answer.Gone -> { gone += id; inARow = 0 }
+                    Answer.Unavailable -> { unanswered += id; inARow++ }
+                }
             }
             if (inARow >= GIVE_UP_AFTER) {
                 // The embed is down: the rest of this pass is not asked, and says so rather than waiting.
@@ -670,6 +725,9 @@ object MarkCompletion {
                 break
             }
         }
+        // Only with the answers handed over: a pass stopped midway loses them, and its posts have to be asked again.
+        settled += answers.keys
+        settled += gone
         return Done(answers, gone, unanswered, asked)
     }
 }
@@ -813,13 +871,13 @@ class SensitiveChecks(
 
         /**
          * The mark from X's embed (cdn.syndication.twimg.com/tweet-result), the reader the archives use, unthrottled
-         * as theirs (a CDN made for pages that embed many posts; a pass asks one at a time). An answer without the
-         * key is no answer: the media stay covered.
+         * as theirs (a CDN made for pages that embed many posts; a pass asks one at a time), else from FxTwitter, see
+         * SyndicationSource.read. An answer without the key is no answer: the media stay covered.
          */
         fun fromSyndication(syndication: SyndicationSource): suspend (String) -> MarkCompletion.Answer = { id ->
             when (val read = syndication.read(id, throttled = false)) {
                 is SyndicationSource.Read.Found -> read.post.sensitive?.let { MarkCompletion.Answer.Known(it) } ?: MarkCompletion.Answer.Unavailable
-                SyndicationSource.Read.Gone -> MarkCompletion.Answer.Gone
+                SyndicationSource.Read.Gone, SyndicationSource.Read.Missing -> MarkCompletion.Answer.Gone
                 SyndicationSource.Read.Failed -> MarkCompletion.Answer.Unavailable
             }
         }

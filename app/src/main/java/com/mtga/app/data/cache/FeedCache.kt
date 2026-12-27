@@ -3,6 +3,7 @@ package com.mtga.app.data.cache
 import com.mtga.app.core.common.writeTextAtomically
 import android.content.Context
 import com.mtga.app.core.debug.RequestLog
+import com.mtga.app.core.model.ArchiveCursor
 import com.mtga.app.core.model.Feed
 import com.mtga.app.core.model.FxCursor
 import com.mtga.app.core.model.LegacyCursor
@@ -466,7 +467,13 @@ internal object FeedMerge {
         // A paged fetch that brings back nothing new means the cursor did not
         // advance. Continuing would loop forever on the same page, so stop
         // offering to load more rather than spinning against the instance.
-        val exhausted = isPagedFetch && newPosts.isEmpty()
+        // Not so for a page left empty that says where to go on: its posts
+        // were all sensitive, gone or unread. An archive's position only goes
+        // down through its list; another source's has to have moved.
+        val goesOn = incoming.posts.isEmpty() && incoming.nextCursor != null &&
+            (ArchiveCursor.parse(incoming.nextCursor) != null ||
+                (incoming.leftOut.isNotEmpty() && incoming.nextCursor != existing.nextCursor))
+        val exhausted = isPagedFetch && newPosts.isEmpty() && !goesOn
 
         // A refresh reads the first page again. When that page meets posts
         // already stored, what is stored runs on from the head without a

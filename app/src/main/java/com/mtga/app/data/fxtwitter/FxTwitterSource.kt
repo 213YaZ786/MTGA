@@ -6,9 +6,12 @@ import com.mtga.app.core.debug.RequestLog
 import com.mtga.app.core.model.Conversation
 import com.mtga.app.core.model.Feed
 import com.mtga.app.core.model.FxCursor
+import com.mtga.app.core.model.Post
 import com.mtga.app.core.model.PostKind
 import com.mtga.app.core.model.RankingMode
+import com.mtga.app.core.network.CircuitBreaker
 import com.mtga.app.core.network.ErrorMapper
+import com.mtga.app.core.network.FailedRead
 import com.mtga.app.core.network.HostThrottle
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -19,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.net.URLEncoder
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * An account's whole timeline, page after page, through FxTwitter's public
@@ -37,14 +41,15 @@ import kotlin.coroutines.cancellation.CancellationException
 class FxTwitterSource(
     private val client: HttpClient,
     private val log: RequestLog,
-    private val throttle: HostThrottle
+    private val throttle: HostThrottle,
+    private val retryDelayMs: Long = RETRY_DELAY_MS
 ) {
 
     /** A page of [handle]'s timeline, the newest when [cursor] is null. */
     suspend fun timeline(handle: String, cursor: String?): Outcome<Feed> = withContext(Dispatchers.IO) {
         val url = "https://$HOST/2/profile/$handle/statuses" +
             (cursor?.let { "?cursor=" + URLEncoder.encode(it, "UTF-8") } ?: "")
-        when (val read = read(url, RequestLog.Kind.PROFILE)) {
+        when (val read = read(url, RequestLog.Kind.PROFILE, profiles)) {
             is Read.Failed -> Outcome.Failure(read.error)
             is Read.Body -> {
                 val page = FxTwitterParser.timeline(read.text)
@@ -94,7 +99,7 @@ class FxTwitterSource(
     /** The user block of `/2/profile/<h>` (UserAPIResponse: code, message, user), or null on any failure. */
     private suspend fun user(handle: String): FxTwitterParser.Profile? {
         val url = "https://$HOST/2/profile/$handle"
-        val body = (read(url, RequestLog.Kind.PROFILE) as? Read.Body) ?: return null
+        val body = (read(url, RequestLog.Kind.PROFILE, profiles) as? Read.Body) ?: return null
         return FxTwitterParser.profile(body.text, handle)
     }
 
@@ -144,11 +149,32 @@ class FxTwitterSource(
      * post is gone, see [read]: FxTwitter's 404s are often transient.
      */
     suspend fun wholeText(id: String): Whole = withContext(Dispatchers.IO) {
-        when (val read = read("https://$HOST/2/status/$id", RequestLog.Kind.THREAD)) {
+        when (val read = status(id)) {
             is Read.Body -> FxTwitterParser.statusText(read.text)?.let { Whole.Text(it) } ?: Whole.Unavailable
             is Read.Failed -> if (read.missing) Whole.Gone else Whole.Unavailable
         }
     }
+
+    /** What asking FxTwitter for one post gave, as [Whole] tells its text. */
+    sealed interface Status {
+        class Found(val post: Post) : Status
+        /** A 404 repeated on every try, as [Whole.Gone]. */
+        data object Gone : Status
+        data object Failed : Status
+    }
+
+    /**
+     * One post by its id, from `/2/status/<id>`: its whole text, its media and possibly_sensitive.
+     * https://raw.githubusercontent.com/FxEmbed/FxEmbed/main/packages/atmosphere/src/types/api-status.ts#APIStatus
+     */
+    suspend fun post(id: String): Status = withContext(Dispatchers.IO) {
+        when (val read = status(id)) {
+            is Read.Body -> FxTwitterParser.status(read.text)?.let { Status.Found(it) } ?: Status.Failed
+            is Read.Failed -> if (read.missing) Status.Gone else Status.Failed
+        }
+    }
+
+    private suspend fun status(id: String): Read = read("https://$HOST/2/status/$id", RequestLog.Kind.THREAD)
 
     private sealed interface Read {
         class Body(val text: String, val millis: Long) : Read
@@ -156,37 +182,78 @@ class FxTwitterSource(
         class Failed(val error: AppError, val missing: Boolean = false) : Read
     }
 
-    private suspend fun read(url: String, kind: RequestLog.Kind): Read {
+    /**
+     * The profile routes fail together, in bursts of 404 and 500 of about 4 s a try, while the post routes answer
+     * (seen on 2026-12-27). After 4 failed tries in a row, one account alone making 3, they are left for a minute, then
+     * twice as long after each test that fails, up to 15. The post routes never go through it.
+     */
+    private val profiles = CircuitBreaker(
+        resetTimeout = PROFILE_RESET,
+        openingStrategy = CircuitBreaker.OpeningStrategy.Count(maxFailures = PROFILE_MAX_FAILURES),
+        exponentialBackoffFactor = PROFILE_BACKOFF_FACTOR,
+        maxResetTimeout = PROFILE_MAX_RESET,
+        ignoreException = FailedRead.ignoreException
+    )
+
+    /** The last failure [profiles] counted, told while it rejects. */
+    @Volatile
+    private var profileError: AppError = AppError.Unknown(null)
+
+    /**
+     * Up to [TRIES] tries of [url], each under [breaker] when its route has one: a try it rejects ends the read at once.
+     * Its tries as they were in
+     * https://raw.githubusercontent.com/213YaZ786/MTGA/main/app/src/main/java/com/mtga/app/data/fxtwitter/FxTwitterSource.kt#read
+     */
+    private suspend fun read(url: String, kind: RequestLog.Kind, breaker: CircuitBreaker? = null): Read {
         var last: AppError = AppError.Unknown(null)
         var notFound = 0
         repeat(TRIES) { attempt ->
-            if (attempt > 0) delay(RETRY_DELAY_MS)
-            if (!throttle.acquire(HOST)) return Read.Failed(AppError.RateLimited(HOST, null))
-            val started = System.currentTimeMillis()
+            // Opened by the try before: rejected below, nothing to wait for.
+            if (attempt > 0 && breaker?.state() !is CircuitBreaker.State.Open) delay(retryDelayMs)
             try {
-                val response = client.get(url) {
-                    header("User-Agent", "MTGA")
-                    header("Accept", "application/json")
-                }
-                val text = response.bodyAsText()
-                val millis = System.currentTimeMillis() - started
-                val status = response.status.value
-                if (status == 200) {
-                    throttle.clear(HOST)
-                    return Read.Body(text, millis)
-                }
-                if (status == 404) notFound++
-                last = if (status == 404) AppError.InstanceError(HOST, 404) else ErrorMapper.fromResponse(HOST, response, text) ?: AppError.InstanceError(HOST, status)
-                if (status == 429) throttle.penalise(HOST, response.headers["Retry-After"]?.toLongOrNull())
-                log.record(kind, url, if (attempt < TRIES - 1) "http $status, trying again" else "http $status", httpStatus = status, bodyBytes = text.length, durationMillis = millis)
-                if (status == 429) return Read.Failed(last)
-            } catch (t: Throwable) {
-                if (t is CancellationException) throw t
-                last = ErrorMapper.fromThrowable(HOST, t)
-                log.record(kind, url, "transport failure", durationMillis = System.currentTimeMillis() - started, detail = "${t::class.java.simpleName}: ${t.message}")
+                return if (breaker == null) readOnce(url, kind, attempt) else breaker.protectOrThrow { readOnce(url, kind, attempt) }
+            } catch (rejected: CircuitBreaker.ExecutionRejected) {
+                val remaining = (rejected.state as? CircuitBreaker.State.Open)?.expiresAt?.elapsedNow()?.absoluteValue?.inWholeSeconds
+                log.record(
+                    kind, url, "skipped, cooling down",
+                    detail = remaining?.let { "${it}s left on this route" } ?: "another read is trying this route"
+                )
+                return Read.Failed(if (attempt > 0) last else profileError)
+            } catch (failed: FailedRead) {
+                last = failed.error
+                if (breaker != null && failed.counted) profileError = last
+                if (last is AppError.RateLimited) return Read.Failed(last)
+                if (last == AppError.InstanceError(HOST, 404)) notFound++
             }
         }
         return Read.Failed(last, missing = notFound == TRIES)
+    }
+
+    /** One try: the body of a 200, else a [FailedRead]. */
+    private suspend fun readOnce(url: String, kind: RequestLog.Kind, attempt: Int): Read.Body {
+        if (!throttle.acquire(HOST)) throw FailedRead(AppError.RateLimited(HOST, null), counted = false)
+        val started = System.currentTimeMillis()
+        val (response, text) = try {
+            val response = client.get(url) {
+                header("User-Agent", "MTGA")
+                header("Accept", "application/json")
+            }
+            response to response.bodyAsText()
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            log.record(kind, url, "transport failure", durationMillis = System.currentTimeMillis() - started, detail = "${t::class.java.simpleName}: ${t.message}")
+            throw FailedRead.fromThrowable(HOST, t)
+        }
+        val millis = System.currentTimeMillis() - started
+        val status = response.status.value
+        if (status == 200) {
+            throttle.clear(HOST)
+            return Read.Body(text, millis)
+        }
+        val error = if (status == 404) AppError.InstanceError(HOST, 404) else ErrorMapper.fromResponse(HOST, response, text) ?: AppError.InstanceError(HOST, status)
+        if (status == 429) throttle.penalise(HOST, response.headers["Retry-After"]?.toLongOrNull())
+        log.record(kind, url, if (attempt < TRIES - 1) "http $status, trying again" else "http $status", httpStatus = status, bodyBytes = text.length, durationMillis = millis)
+        throw FailedRead(error)
     }
 
     companion object {
@@ -194,5 +261,11 @@ class FxTwitterSource(
         private const val TRIES = 3
         private const val RETRY_DELAY_MS = 1_500L
         private const val PARSER_VERSION = 1
+
+        /** Failed tries in a row let by, the next one opens [profiles]. */
+        private const val PROFILE_MAX_FAILURES = 3
+        private val PROFILE_RESET = 1.minutes
+        private const val PROFILE_BACKOFF_FACTOR = 2.0
+        private val PROFILE_MAX_RESET = 15.minutes
     }
 }

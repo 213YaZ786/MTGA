@@ -17,7 +17,7 @@ import kotlinx.coroutines.sync.withLock
  * hard cooldown whenever that host answers 429, honouring Retry-After when it
  * sends one.
  */
-class HostThrottle {
+class HostThrottle(private val minIntervalMs: Long = MIN_INTERVAL_MS) {
 
     private val mutex = Mutex()
     private val lastRequestAt = mutableMapOf<String, Long>()
@@ -41,7 +41,7 @@ class HostThrottle {
                 waitFor = remaining
             } else {
                 val elapsed = now - (lastRequestAt[host] ?: 0L)
-                waitFor = (MIN_INTERVAL_MS - elapsed).coerceAtLeast(0L)
+                waitFor = (minIntervalMs - elapsed).coerceAtLeast(0L)
                 lastRequestAt[host] = now + waitFor
             }
         }
