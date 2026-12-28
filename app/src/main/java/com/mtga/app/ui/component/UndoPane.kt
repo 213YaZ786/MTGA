@@ -50,21 +50,22 @@ fun BoxScope.UndoPane(
     ) {
         FloatingPane(shape = shape) {
             // One row while the words and the action fit; else the action goes under the words, centred. Left-handed,
-            // the action is laid before the words.
+            // the action is laid before the words. The words carry their own spacing on both sides, as Material's snackbar
+            // with its action on a new line, so they keep it on two rows too.
+            // https://raw.githubusercontent.com/androidx/androidx/androidx-main/compose/material3/material3/src/commonMain/kotlin/androidx/compose/material3/Snackbar.kt#NewLineButtonSnackbar
             val oneHandedMode = if (LocalLeftHanded.current) OneHandedMode.START else OneHandedMode.END
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(0.dp, Alignment.CenterHorizontally),
                 itemVerticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(
-                    start = if (oneHandedMode == OneHandedMode.START) 6.dp else 20.dp,
-                    end = if (oneHandedMode == OneHandedMode.START) 20.dp else 6.dp,
-                    top = 4.dp,
-                    bottom = 4.dp
-                )
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
             ) {
                 val words: @Composable () -> Unit = {
                     Text(
                         undoWords[0]?.text.orEmpty(),
+                        modifier = Modifier.padding(
+                            start = if (oneHandedMode == OneHandedMode.START) 8.dp else 14.dp,
+                            end = if (oneHandedMode == OneHandedMode.START) 14.dp else 8.dp
+                        ),
                         style = MaterialTheme.typography.bodyLarge,
                         textAlign = TextAlign.Center
                     )

@@ -24,6 +24,7 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -83,6 +84,7 @@ class DampedDragAnimation(
     // every frame (Kyant0's updateVelocity) cut the one before it. Only the return to rest is animated.
     // https://github.com/Kyant0/AndroidLiquidGlass/blob/kmp/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/utils/DampedDragAnimation.kt
     private var velocityAnimation by mutableFloatStateOf(0f)
+    private var velocityRest: Job? = null
     private val pressProgressAnimation =
         Animatable(0f, 0.001f)
     private val scaleXAnimation =
@@ -155,7 +157,14 @@ class DampedDragAnimation(
     fun updateValue(value: Float) {
         val targetValue = value.coerceIn(valueRange)
         animationScope.launch {
-            launch { valueAnimation.animateTo(targetValue, valueAnimationSpec) { updateVelocity() } }
+            launch {
+                velocityRest?.cancel()
+                valueAnimation.animateTo(targetValue, valueAnimationSpec) { updateVelocity() }
+                // Arrived, not taken over: back to rest, https://raw.githubusercontent.com/Kyant0/AndroidLiquidGlass/kmp/app/src/commonMain/kotlin/com/kyant/backdrop/catalog/utils/DampedDragAnimation.kt#animateToValue
+                velocityRest = animationScope.launch {
+                    animate(velocityAnimation, 0f, animationSpec = velocityAnimationSpec) { value, _ -> velocityAnimation = value }
+                }
+            }
         }
     }
 
